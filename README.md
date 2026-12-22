@@ -8,18 +8,25 @@ That is a real repo, first commit to today. Every building is a folder, every bl
 
 **[Walk around in two of my projects](https://llrhook.github.io/citybase/)**, right in the browser.
 
-## Run it
+## Get it
 
-It is one small Rust program, about 1.5 MB, that opens its own window. You need git and [Rust](https://rustup.rs) to build it.
+- **[Download for Mac](https://github.com/LLRHook/citybase/releases/latest/download/citybase-mac.zip)** (macOS 13 or newer)
+- **[Download for Windows](https://github.com/LLRHook/citybase/releases/latest/download/citybase-windows.zip)** (10 or 11)
+
+It is one small program, a few megabytes at most, and it needs [git](https://git-scm.com/downloads). The downloads are not signed yet, so the first launch shows a warning; [here is how to get past it](docs/release-notes.md).
+
+Projects your agents have worked on show up by themselves. To add another, drop its folder on the window. Leave it open next to whatever you code in and it keeps up on its own.
+
+### From a terminal
+
+With [Rust](https://rustup.rs) installed, on Mac, Windows or Linux:
 
 ```sh
 cargo install --git https://github.com/LLRHook/citybase
 citybase ~/path/to/your/project
 ```
 
-Without a path it shows the current project, plus every project your agents have worked on. Leave it open next to whatever you code in and it keeps up on its own.
-
-On Linux, install `libwebkit2gtk-4.1-dev` first. To skip the window and use your browser on any system, add `--no-default-features` to the install, or `--browser` when you run it.
+On Linux, install `libwebkit2gtk-4.1-dev` first. To use your browser instead of a window, add `--no-default-features` to the install, or `--browser` when you run it.
 
 ## What you are looking at
 
@@ -49,7 +56,7 @@ citybase does not run agents. Claude Code and Codex already write down what they
 - The page is only served to your own computer. Nothing is uploaded.
 - It says a test passed only when the log shows it passed.
 
-What it remembers lives in `~/.citybase`. Delete that folder to start over.
+What it remembers lives in `~/.citybase`. Delete that folder to start over, or just `folders.json` in it to forget the folders you dropped in.
 
 ## Share a town
 

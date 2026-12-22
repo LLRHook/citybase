@@ -232,7 +232,9 @@ const handle = (m) => {
   if (m.k === 'agents') setAgents(m.list)
   if (m.k === 'agent') setAgent(m.a)
   if (m.k === 'act') onAct(m)
-  if (m.k === 'scan') { $('scan').textContent = m.v < 1 ? `reading agent logs, ${Math.round(m.v * 100)}%` : towns.size ? '' : 'No projects yet. Start it as: citybase ~/path/to/projects'; if (m.v === 1 && !ready) { ready = true; if (!current && !moved) aim(false) } }
+  if (m.k === 'look') { choose(m.repo); if (!m.repo) scene.fit(null, inset()) }
+  if (m.k === 'note') news(esc(m.text))
+  if (m.k === 'scan') { $('scan').textContent = m.v < 1 ? `reading agent logs, ${Math.round(m.v * 100)}%` : towns.size ? '' : `No projects yet.${window.canDrop ? '' : ' Start it as: citybase ~/path/to/projects'}`; if (m.v === 1 && !ready) { ready = true; if (!current && !moved) aim(false) } }
 }
 
 // ---- a saved page has a world.json and replays it; otherwise we listen to the local server
@@ -250,6 +252,7 @@ async function start() {
   scene.resize(); await document.fonts.load('11px "Departure Mono"').catch(() => {})
   scene.phase = new URLSearchParams(location.search).has('night') ? 2 : hourPhase(); $('light').textContent = ['day', 'dusk', 'night', 'dawn'][scene.phase]
   if (innerWidth <= 760) $('fold').click()
+  $('drop').hidden = !window.canDrop
   const saved = await fetch('world.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)
   if (saved) {
     focus = saved.repos[0].key
