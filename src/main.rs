@@ -83,7 +83,7 @@ fn run() -> Result<(), String> {
 
     let hub = Arc::new(Hub::default());
     let port = http::serve(hub.clone(), port).map_err(|e| e.to_string())?;
-    let url = format!("http://localhost:{port}/");
+    let url = format!("http://127.0.0.1:{port}/");
     println!("citybase is at {url}");
     let work = move || {
         let mut w = World::new(Options { dirs, only, remember: true }, logs::sources(), hub);

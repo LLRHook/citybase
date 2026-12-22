@@ -2,7 +2,7 @@
 import { SIZE, boat, building, ruin, scaffold, tree } from './buildings.js'
 import { FOOT, H as PH, SLIME, W as PW, bubble, person } from './people.js'
 import { GROUND, PITCH, island, water } from './terrain.js'
-import { canvas, free, hash2, setLight, tint, wipe } from './voxel.js'
+import { canvas, free, hash2, room, setLight, tint, wipe } from './voxel.js'
 
 const iso = (x, y, z = GROUND) => [(x - y) * 2, x + y - z * 2]
 export const PHASES = ['day', 'dusk', 'night', 'dawn']
@@ -21,9 +21,28 @@ function shaded(img, phase) {
   }
   return shadows.get(img)
 }
+/** Small moving parts, painted once per position instead of dot by dot in every frame. */
+const stamps = new Map()
+function stamp(key, w, h, ox, oy, paint) {
+  if (!stamps.has(key)) {
+    const at = room(w, h), g = at.img.getContext('2d')
+    g.save(); g.translate(at.sx + ox, at.sy + oy); paint(g); g.restore()
+    stamps.set(key, { ...at, w, h, ox, oy })
+  }
+  return stamps.get(key)
+}
+const TURN = 16, WAVE = 8
+const sails = (n, step) => stamp(`sails ${n} ${step}`, Math.ceil(n * 4) + 10, Math.ceil(n * 6) + 10, Math.ceil(n * 2) + 5, Math.ceil(n * 3) + 5, (g) => {
+  for (let k = 0; k < 4; k++) {
+    const q = (step / TURN + k) * Math.PI / 2, dx = Math.cos(q), dy = Math.sin(q)
+    for (let u = 1; u < n; u += 0.5) for (let w = 0; w < (u > 3 ? 3 : 0.5); w += 0.5) { const hx = u * dx - w * dy, hz = u * dy + w * dx; g.fillStyle = tint(w ? (Math.floor(u) % 3 ? '#f6ecd6' : '#d9c7a4') : '#6b4430'); g.fillRect(Math.round(hx * 1.9), Math.round(hx * 0.95 - hz * 1.9), 2, 2) }
+  }
+  g.fillStyle = tint('#f2b632'); g.fillRect(-1, -1, 3, 3)
+})
+const flag = (colour, step) => stamp(`flag ${colour} ${step}`, 10, 9, 0, 2, (g) => { for (let k = 0; k < 8; k++) { g.fillStyle = tint(colour); g.fillRect(k, Math.round(Math.sin(step / WAVE * Math.PI * 2 - k * 0.55) * 0.35 * Math.min(k, 4) / 1.6), 1, 5 - (k > 5 ? 1 : 0)) } })
 const painted = new Set()
 /** The light changed: forget every sprite, to be painted again when next seen. */
-function repaint() { for (const v of painted) v.cuts.clear(); painted.clear(); wipe(); shadows = new Map() }
+function repaint() { for (const v of painted) v.cuts.clear(); painted.clear(); stamps.clear(); wipe(); shadows = new Map() }
 function spriteOf(vox, cut) {
   const n = Math.max(1, Math.min(vox.tall, Math.round(cut)))
   vox.cuts ||= new Map()
@@ -299,15 +318,11 @@ export class Scene {
     if (s.vox.flag) {
       const [fx, fy, fz, n, col] = s.vox.flag, [px, py] = at(fx + 0.5, fy + 0.5, fz)
       g.fillStyle = tint('#efe6d6'); g.fillRect(Math.round(px), Math.round(py) - n, 1, n)
-      for (let k = 0; k < 8; k++) { const w = this.calm ? 0 : Math.round(Math.sin(time * 5 - k * 0.55 + i) * 0.35 * Math.min(k, 4) / 1.6); g.fillStyle = tint(col); g.fillRect(Math.round(px) + 1 + k, Math.round(py) - n + w, 1, 5 - (k > 5 ? 1 : 0)) }
+      put(g, flag(col, this.calm ? 0 : Math.floor((time * 0.8 + i * 0.16) * WAVE) % WAVE), Math.round(px) + 1, Math.round(py) - n)
     }
     if (s.vox.sails) {
-      const [fx, fy, fz, n] = s.vox.sails, [px, py] = at(fx + 1, fy + 1, fz), turn = this.calm ? 0.4 : time * (lit ? 0.9 : 0.12)
-      for (let k = 0; k < 4; k++) {
-        const q = turn + k * Math.PI / 2, dx = Math.cos(q), dy = Math.sin(q)
-        for (let u = 1; u < n; u += 0.5) for (let w = 0; w < (u > 3 ? 3 : 0.5); w += 0.5) { const hx = u * dx - w * dy, hz = u * dy + w * dx; g.fillStyle = tint(w ? (Math.floor(u) % 3 ? '#f6ecd6' : '#d9c7a4') : '#6b4430'); g.fillRect(Math.round(px + hx * 1.9), Math.round(py + hx * 0.95 - hz * 1.9), 2, 2) }
-      }
-      g.fillStyle = tint('#f2b632'); g.fillRect(Math.round(px) - 1, Math.round(py) - 1, 3, 3)
+      const [fx, fy, fz, n] = s.vox.sails, [px, py] = at(fx + 1, fy + 1, fz), turn = this.calm ? 0.25 : time * (lit ? 0.57 : 0.08)
+      put(g, sails(n, Math.floor((turn + i * 0.3) * TURN) % TURN), Math.round(px), Math.round(py))
     }
     if (s.vox.smoke && lit && !this.calm && Math.random() < dt * 2.2) { const [px, py] = at(...s.vox.smoke); v.bits.push({ x: px, y: py, vx: 3 + Math.random() * 3, vy: -9, g: -1, t: 0, life: 2.4, c: phase === 2 ? '#7f86b8' : '#efe9e2', n: 2 }) }
     if (s.vox.fire && !this.calm && Math.random() < dt * 9) { const [px, py] = at(...s.vox.fire); v.bits.push({ x: px + Math.random() * 4 - 2, y: py, vx: Math.random() * 6 - 3, vy: -14, g: -4, t: 0, life: 0.9, c: ['#ffb14d', '#ff8b3d', '#ffe08a'][Math.floor(Math.random() * 3)] }) }

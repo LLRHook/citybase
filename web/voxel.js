@@ -38,7 +38,7 @@ export const tint = (hex) => (light ? `rgb(${rgb(hex).map((v, i) => Math.round(v
 const SHEET = 1024
 let sheets = []
 export function wipe() { sheets.forEach((s) => free(s.img)); sheets = [] }
-function room(w, h) {
+export function room(w, h) {
   let s = sheets.at(-1)
   if (s && s.x + w > SHEET) { s.x = 0; s.y += s.row; s.row = 0 }
   if (!s || s.y + h > SHEET) sheets.push(s = { img: canvas(SHEET, SHEET), x: 0, y: 0, row: 0 })
