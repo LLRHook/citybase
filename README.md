@@ -13,7 +13,7 @@ That is a real repo, first commit to today. Every building is a folder, every bl
 - **[Download for Mac](https://github.com/LLRHook/citybase/releases/latest/download/citybase-mac.zip)** (macOS 13 or newer)
 - **[Download for Windows](https://github.com/LLRHook/citybase/releases/latest/download/citybase-windows.zip)** (10 or 11)
 
-It is one small program, a few megabytes at most, and it needs [git](https://git-scm.com/downloads). The downloads are not signed yet, so the first launch shows a warning; [here is how to get past it](docs/release-notes.md).
+It is one small program, a few megabytes at most, and it needs [git](https://git-scm.com/downloads). The Windows download is not signed yet, so its first launch shows a warning; [here is how to get past it](docs/release-notes.md).
 
 Projects your agents have worked on show up by themselves. To add another, drop its folder on the window. Leave it open next to whatever you code in and it keeps up on its own.
 
