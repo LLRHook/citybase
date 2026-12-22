@@ -6,8 +6,9 @@ use crate::plan::{Pins, leaf_for};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, thread};
@@ -21,9 +22,11 @@ fn load<T: DeserializeOwned + Default>(name: &str) -> T {
 fn save(name: &str, value: &impl Serialize) -> std::io::Result<()> {
     fs::create_dir_all(data_dir())?;
     let (file, tmp) = (data_dir().join(name), data_dir().join(format!("{name}.{}", std::process::id())));
-    fs::write(&tmp, serde_json::to_vec(value)?)?;
+    let mut how = fs::OpenOptions::new();
+    how.write(true).create(true).truncate(true);
     #[cfg(unix)]
-    fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600); // yours alone, from the first byte
+    how.open(&tmp)?.write_all(&serde_json::to_vec(value)?)?;
     fs::rename(tmp, file)
 }
 
@@ -37,17 +40,19 @@ struct Shared {
     scan: Option<Msg>,
     repos: BTreeMap<String, Msg>,
     agents: BTreeMap<String, Msg>,
-    viewers: Vec<Sender<Msg>>,
+    viewers: Vec<SyncSender<Msg>>,
 }
+/// A viewer this far behind is let go. The page reconnects by itself and starts from a fresh snapshot.
+const BEHIND: usize = 2000;
 impl Hub {
     fn send(&self, msg: Value, keep: impl FnOnce(&mut Shared, &Msg)) {
         let msg: Msg = msg.to_string().into();
         let mut s = self.0.lock().unwrap();
         keep(&mut s, &msg);
-        s.viewers.retain(|v| v.send(msg.clone()).is_ok());
+        s.viewers.retain(|v| v.try_send(msg.clone()).is_ok());
     }
     pub fn join(&self) -> (Vec<Msg>, Receiver<Msg>) {
-        let (tx, rx) = channel();
+        let (tx, rx) = sync_channel(BEHIND);
         let mut s = self.0.lock().unwrap();
         s.viewers.push(tx);
         let list = s.agents.values().map(|a| &**a).collect::<Vec<_>>().join(",");
@@ -141,17 +146,15 @@ impl World {
             let none = Pins::new();
             let pins = &self.pins;
             let read: Vec<Option<Repo>> = thread::scope(|s| todo.iter().map(|(_, d, b)| s.spawn(|| Repo::read(d, b.clone(), pins.get(b).unwrap_or(&none)))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
-            for ((key, _, _), r) in todo.into_iter().zip(read) {
-                self.put(key, r);
+            for ((key, dir, _), r) in todo.into_iter().zip(read) {
+                match r {
+                    Some(r) => self.put(key, r),
+                    None => drop(self.by_dir.insert(dir, None)),
+                }
             }
         }
     }
-    fn put(&mut self, key: String, r: Option<Repo>) {
-        let Some(r) = r else {
-            self.by_dir.values_mut().filter(|v| v.as_ref() == Some(&key)).for_each(|v| *v = None);
-            self.repos.remove(&key);
-            return;
-        };
+    fn put(&mut self, key: String, r: Repo) {
         self.pins.insert(r.birth.clone(), r.town.plots.iter().map(|p| (p.id.clone(), p.at)).collect());
         self.repos.insert(key.clone(), r);
         self.tell_repo(&key, |r, key| json!({"k": "repo", "repo": r.show(key)}));
@@ -202,14 +205,19 @@ impl World {
         Some((k, self.repos.get(k)?.plot(&e.place.path)))
     }
 
-    /// First look at everything. `on_act` sees every move found on the way.
-    pub fn start(&mut self, mut on_act: impl FnMut(&[Act])) {
+    fn asked(&self) -> Vec<PathBuf> {
         let mut asked: Vec<PathBuf> = vec![];
         for r in self.opt.dirs.iter().flat_map(|d| repos_under(d)) {
             if !asked.contains(&r) {
                 asked.push(r);
             }
         }
+        asked
+    }
+
+    /// First look at everything. `on_act` sees every move found on the way.
+    pub fn start(&mut self, mut on_act: impl FnMut(&[Act])) {
+        let asked = self.asked();
         self.add(asked.clone());
         if let [one] = &asked[..] {
             self.focus = self.by_dir[one].clone();
@@ -278,9 +286,13 @@ impl World {
     /// Has this repository changed? Reads it again only if it has.
     pub fn check(&mut self, key: &str) {
         let Some(r) = self.repos.get_mut(key) else { return };
-        if head(&r.dir) != r.head {
-            let r = Repo::read(&r.dir, r.birth.clone(), self.pins.get(&r.birth).unwrap_or(&Pins::new()));
-            return self.put(key.into(), r);
+        // A folder that is away for a moment (moved, unplugged, mid-rebase) keeps its last town.
+        let Some(now) = head(&r.dir) else { return };
+        if Some(now) != r.head {
+            if let Some(r) = Repo::read(&r.dir, r.birth.clone(), self.pins.get(&r.birth).unwrap_or(&Pins::new())) {
+                self.put(key.into(), r);
+            }
+            return;
         }
         let d = dirty(&r.dir, &r.ids, &r.num);
         if d != r.dirty {
@@ -303,7 +315,9 @@ impl World {
             if saved.elapsed() > Duration::from_secs(60) {
                 saved = Instant::now();
                 forget();
+                // Try again with anything that was not a town a minute ago.
                 self.by_dir.retain(|_, v| v.is_some());
+                self.add(self.asked());
                 if std::mem::take(&mut changed) {
                     self.keep();
                 }
@@ -340,5 +354,25 @@ mod tests {
         assert_eq!((m["k"].as_str(), m["repo"]["commits"].as_array().unwrap().len()), (Some("repo"), 2));
         w.check(&key);
         assert!(news.try_recv().is_err(), "quiet when nothing changed");
+        // The folder goes away and comes back with more in it.
+        let away = r.0.with_extension("away");
+        fs::rename(&r.0, &away).unwrap();
+        w.check(&key);
+        assert_eq!((w.repos.len(), news.try_recv().is_err()), (1, true));
+        fs::rename(&away, &r.0).unwrap();
+        r.put("c.js", 1);
+        r.commit("three");
+        w.check(&key);
+        assert!(news.try_recv().unwrap().contains("three"));
+    }
+    #[test]
+    fn a_viewer_who_stops_reading_is_let_go() {
+        let hub = Hub::default();
+        let (_, stuck) = hub.join();
+        for i in 0..BEHIND + 5 {
+            hub.send(json!(i), |_, _| {});
+        }
+        assert!(hub.0.lock().unwrap().viewers.is_empty());
+        assert_eq!(stuck.iter().count(), BEHIND);
     }
 }

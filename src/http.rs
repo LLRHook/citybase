@@ -1,12 +1,13 @@
 //! A tiny web server for this machine only: the page, and one stream of changes. Read-only.
 use crate::world::Hub;
 use std::borrow::Cow;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::RecvTimeoutError;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 macro_rules! files {
     ($($name:literal $kind:literal),* $(,)?) => {
@@ -31,26 +32,56 @@ fn body(name: &str, built_in: &'static [u8]) -> Cow<'static, [u8]> {
     built_in.into()
 }
 
+/// Plenty for a few open pages, and a limit on what a misbehaving program can tie up.
+const GUESTS: usize = 64;
+const PATIENCE: Duration = Duration::from_secs(5);
+
 pub fn serve(hub: Arc<Hub>, port: u16) -> io::Result<u16> {
     let listener = (0..20).find_map(|i| TcpListener::bind(("127.0.0.1", port.checked_add(i)?)).ok()).ok_or_else(|| io::Error::other(format!("no free port from {port}")))?;
     let port = listener.local_addr()?.port();
     thread::spawn(move || {
+        let guests = Arc::new(AtomicUsize::new(0));
         for stream in listener.incoming().flatten() {
-            let hub = hub.clone();
-            thread::spawn(move || answer(stream, &hub));
+            if guests.load(Relaxed) >= GUESTS {
+                continue; // dropping it hangs up
+            }
+            guests.fetch_add(1, Relaxed);
+            let (hub, count) = (hub.clone(), guests.clone());
+            let started = thread::Builder::new().stack_size(256 * 1024).spawn(move || {
+                let _ = answer(stream, &hub);
+                count.fetch_sub(1, Relaxed);
+            });
+            if started.is_err() {
+                guests.fetch_sub(1, Relaxed);
+            }
         }
     });
     Ok(port)
 }
 
+/// The request up to its blank line. The whole of it has to arrive in time, not just the next byte.
+fn request(from: &mut TcpStream) -> io::Result<String> {
+    let (until, mut got, mut buf) = (Instant::now() + PATIENCE, vec![], [0; 2048]);
+    while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+        let left = until.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()).ok_or(io::ErrorKind::TimedOut)?;
+        from.set_read_timeout(Some(left))?;
+        let n = from.read(&mut buf)?;
+        if n == 0 || got.len() > 16 * 1024 {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        got.extend_from_slice(&buf[..n]);
+    }
+    Ok(String::from_utf8_lossy(&got).into_owned())
+}
+
 fn answer(mut out: TcpStream, hub: &Hub) -> io::Result<()> {
-    out.set_read_timeout(Some(Duration::from_secs(10)))?;
     out.set_nodelay(true)?;
-    let mut lines = BufReader::new(out.try_clone()?.take(16 * 1024)).lines();
-    let first = lines.next().unwrap_or(Ok(String::new()))?;
+    out.set_write_timeout(Some(Duration::from_secs(20)))?;
+    let request = request(&mut out)?;
+    let mut lines = request.lines();
+    let first = lines.next().unwrap_or("");
     let (mut host, mut site) = (String::new(), String::new());
     for line in lines {
-        let line = line?;
         if line.is_empty() {
             break;
         }
@@ -133,6 +164,11 @@ mod tests {
             assert!(get(port, path, "").starts_with("HTTP/1.1 404"), "{path}");
         }
         ask(port, "\r\n");
+        // More guests than there is room for, all of them saying nothing.
+        let crowd: Vec<_> = (0..GUESTS + 20).map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap()).collect();
+        thread::sleep(Duration::from_millis(100));
+        drop(crowd);
+        thread::sleep(Duration::from_millis(200));
         assert!(get(port, "/", "").starts_with("HTTP/1.1 200"), "still up after nonsense");
     }
     #[test]

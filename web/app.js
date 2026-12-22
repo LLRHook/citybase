@@ -51,8 +51,8 @@ function onAct(e) {
   let hero = t.seat?.get(e.id)
   if (!hero) { const a = agents.get(e.id); if (!a) return; a.repos[e.repo] ||= { first: e.t, last: e.t, scout: 0, build: 0, run: 0, web: 0, test: 0, pass: 0, fail: 0, commit: 0 }; t.setAgents([...agents.values()]); v.crew(); hero = t.seat.get(e.id) }
   const a = v.work(hero, e.plot, ICON[e.act] || 'think', e.act === 'testing' ? 20 : 6)
-  if (e.act === 'fail') { v.slimes.set(e.plot, { by: e.id }); v.say(e.plot, 'test failed', '#ffb1a1') }
-  if (e.act === 'pass') { for (const [p, m] of v.slimes) if (p === e.plot || m.by === e.id) v.slimes.delete(p); v.say(e.plot, 'tests pass', '#c9f0a4') }
+  if (e.act === 'fail') { v.slimes.set(e.plot, { by: e.id }); v.stale(); v.say(e.plot, 'test failed', '#ffb1a1') }
+  if (e.act === 'pass') { for (const [p, m] of v.slimes) if (p === e.plot || m.by === e.id) v.slimes.delete(p); v.stale(); v.say(e.plot, 'tests pass', '#c9f0a4') }
   if (e.act === 'commit') { v.say(e.plot, 'landed', '#ffe08a'); const [x, y] = t.plots[e.plot].at; v.burst((x - y) * 2 * PITCH, (x + y) * PITCH - 40, 40, ['#ffe08a', '#e2603f', '#8fd0d8', '#fffaf0', '#a4d77d'], 80) }
   const line = `<b>${esc(a?.name || 'Someone')}</b> ${VERB[e.act] || 'is at'} ${esc(plotName(t, e.plot))}${e.repo === current ? '' : ` in ${esc(t.name)}`}`
   if (line !== lastNews && VERB[e.act]) news(lastNews = line)
@@ -81,7 +81,7 @@ function news(html) { const li = el('li', { innerHTML: `<span>${html}</span>` })
 function play(on) {
   const t = towns.get(current)
   if (!t) return
-  if (on) { if (t.live) { t.seek(1); const v = scene.views.get(current); v.slimes.clear(); v.sync(true); v.actors.clear(); v.crew() } playing = { t, rate: Math.max(1.6, t.commits.length / 45), acc: 0 }; $('play').textContent = 'pause' } else { playing = null; $('play').textContent = t.live ? 'play history' : 'keep going' }
+  if (on) { if (t.live) { t.seek(1); const v = scene.views.get(current); v.slimes.clear(); v.stale(); v.sync(true); v.actors.clear(); v.crew() } playing = { t, rate: Math.max(1.6, t.commits.length / 45), acc: 0 }; $('play').textContent = 'pause' } else { playing = null; $('play').textContent = t.live ? 'play history' : 'keep going' }
   clock()
 }
 function advance(dt) {
@@ -222,7 +222,7 @@ $('key').onclick = () => $('legend').showModal()
 $('fold').onclick = () => { const shut = $('side').classList.toggle('shut'); $('fold').textContent = shut ? 'show' : 'hide'; $('fold').setAttribute('aria-expanded', String(!shut)) }
 $('play').onclick = () => play(!playing)
 $('time').onsubmit = (e) => e.preventDefault()
-$('seek').oninput = () => { const t = towns.get(current), v = scene.views.get(current), n = Number($('seek').value), back = n < t.n; if (playing) play(false); t.seek(n); v.slimes.clear(); if (back) v.actors.clear(); v.sync(true); v.crew(); $('play').textContent = t.live ? 'play history' : 'keep going'; clock(); lists(); card() }
+$('seek').oninput = () => { const t = towns.get(current), v = scene.views.get(current), n = Number($('seek').value), back = n < t.n; if (playing) play(false); t.seek(n); v.slimes.clear(); v.stale(); if (back) v.actors.clear(); v.sync(true); v.crew(); $('play').textContent = t.live ? 'play history' : 'keep going'; clock(); lists(); card() }
 
 function aim(jump) { const key = focus && towns.has(focus) ? focus : null; if (key) { current = key; requestAnimationFrame(bars) } scene.fit(key || (towns.size === 1 ? [...towns.keys()][0] : null), inset(), jump) }
 const handle = (m) => {
