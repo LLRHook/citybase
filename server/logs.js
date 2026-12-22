@@ -8,13 +8,14 @@ import path from 'node:path'
 import { familyOf, posix, rootOf } from './git.js'
 
 const HOME = os.homedir()
-const DAY = 864e5
+const DAY = 864e5, BOOK = 1
 export const TEST = /\b(vitest|jest|pytest|mocha|playwright test|phpunit|rspec|ctest|node --test|(go|cargo|flutter|dart|dotnet|swift|deno|bun|mix|gradlew?|mvn) (\S+ )?test|(npm|pnpm|yarn)( run)? t(est)?\b[\w:]*)/
 const LOOK = /^\s*(cat|head|tail|less|sed -n|rg|grep|ls|find|fd|tree|wc|stat|file|jq|git (-\S+ \S+ )?(log|show|diff|status|blame|ls-files|grep))\b/
 const WRITE = /\b(sed -i|perl -[a-z]*i|tee|apply_patch|git (-C \S+ )?(mv|rm)|mv|cp|rm|mkdir|touch)\s|>\s*[\w./~$"'-]+\.\w+|<<-?\s*['"]?\w+/
 const COMMIT = /\bgit\s+(-\S+\s+\S+\s+)*commit\b|\bgh pr (create|merge)\b/
 
-const expand = (p) => (p.startsWith('~/') ? path.join(HOME, p.slice(2)) : p)
+// Git Bash spells C:/Users as /c/Users.
+export const expand = (p, win = process.platform === 'win32') => (p.startsWith('~/') ? path.join(HOME, p.slice(2)) : win && /^\/[a-z]\//i.test(p) ? p[1].toUpperCase() + ':' + p.slice(2) : p)
 export function placeOf(file, cwd) {
   const abs = path.resolve(cwd || '/', expand(file))
   const root = rootOf(path.dirname(abs)) || rootOf(abs)
@@ -31,7 +32,7 @@ export function readCommand(command, cwd) {
   if (cd && !cd[1].includes('$')) base = path.resolve(cwd || '/', expand(cd[1].replace(/^["']|["']$/g, '')))
   const act = COMMIT.test(text) ? 'commit' : TEST.test(text) ? 'test' : WRITE.test(text.replace(/\d?>\s*(&\d|\/dev\/null)/g, '')) ? 'build' : LOOK.test(text.replace(/^\s*cd\s+\S+\s*(&&|;)\s*/, '')) ? 'scout' : 'run'
   let place = null
-  for (const m of text.matchAll(/(?:^|[\s"'=(>:])((?:~\/|\/|\.{0,2}\/?[\w@.-]+\/|[\w@-]+\.)[\w@./+-]*)/g)) {
+  for (const m of text.matchAll(/(?:^|[\s"'=(>:])((?:[A-Za-z]:[\\/]|~\/|\/|\.{0,2}\/?[\w@.-]+\/|[\w@-]+\.)[\w@.~\\/+-]*)/g)) {
     const token = m[1].replace(/[.,:]+$/, '')
     if (token.length < 3 || token.startsWith('/dev/') || /^\d+\.\d/.test(token)) continue
     const abs = path.resolve(base || '/', expand(token))
@@ -46,21 +47,22 @@ export function readCommand(command, cwd) {
 
 /** Only claims a result it can see: an exit status, or a count printed by the test runner. */
 export function verdict(isError, output) {
+  if (isError) return false
   const s = typeof output === 'string' ? output : JSON.stringify(output ?? '')
   if (/\b[1-9]\d* (failed|failing|failures?|errors?)\b|^(FAIL|not ok)\b|\bfail [1-9]/m.test(s)) return false
   if (/\b[1-9]\d* (passed|passing)\b|\bpass [1-9]|^ok\s|test result: ok|All tests passed/m.test(s)) return true
-  return isError ? false : null
+  return null
 }
 
 const clean = (s) => String(s).replace(/<(\w[\w-]*)[^>]*>[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90)
-const fresh = (id, src) => ({ id, src, parent: null, family: null, model: null, title: null, sub: null, first: 0, last: 0, phase: 'work', repos: {}, goals: [], here: null })
+const fresh = (id, src) => ({ id, src, parent: null, family: null, model: null, title: null, sub: null, first: 0, last: 0, phase: 'work', repos: {}, goals: [], here: null, open: {} })
 
 export class Reader {
   constructor(id, src, onAct, saved) {
     this.a = saved || fresh(id, src)
     this.onAct = onAct
-    this.pending = new Map()
-    this.items = false
+    // Commands still running are remembered with the agent, so a restart does not lose their result.
+    this.a.open ||= {}
   }
   touch(t) { const a = this.a; if (!a.first || t < a.first) a.first = t; if (t > a.last) a.last = t }
   act(t, act, place, ok) {
@@ -74,17 +76,18 @@ export class Reader {
     this.onAct?.({ id: a.id, t, act, repo: at.repo, path: at.path, ok })
   }
   start(t, id, act, place) {
-    this.pending.set(id, { act, place: place || this.a.here })
+    this.a.open[id] = { act, place: place || this.a.here }
     if (act === 'test' || act === 'commit') { if (place) this.a.here = place; this.onAct?.({ id: this.a.id, t, act: act === 'test' ? 'testing' : 'committing', repo: this.a.here?.repo, path: this.a.here?.path }) }
     else if (act) this.act(t, act, place)
   }
   finish(t, id, isError, output) {
-    const p = this.pending.get(id)
-    this.pending.delete(id)
+    const p = this.a.open[id]
+    delete this.a.open[id]
     if (!p) return
     if (p.act === 'test') { const v = verdict(isError, output); if (v === null) this.act(t, 'run', p.place); else this.act(t, v ? 'pass' : 'fail', p.place) }
     if (p.act === 'commit' && !isError) this.act(t, 'commit', p.place)
   }
+  get waiting() { return Object.keys(this.a.open).length }
   feed(line) { return this.a.src === 'claude' ? this.claude(line) : this.codex(line) }
 
   claude(line) {
@@ -110,13 +113,13 @@ export class Reader {
       if (model && model !== '<synthetic>') { a.model = model; a.family = familyOf(model) || 'other' }
       a.phase = d.isApiErrorMessage ? 'stopped' : 'work'
       for (const p of Array.isArray(parts) ? parts : []) if (p.type === 'tool_use') this.claudeTool(t, p, cwd)
-      if (d.message?.stop_reason === 'end_turn' && !this.pending.size) a.phase = 'report'
+      if (d.message?.stop_reason === 'end_turn' && !this.waiting) a.phase = 'report'
       return
     }
     if (d.isMeta) return
     if (typeof parts === 'string' || parts?.some?.((p) => p.type === 'text')) {
       const text = typeof parts === 'string' ? parts : parts.filter((p) => p.type === 'text').map((p) => p.text).join(' ')
-      if (text.startsWith('[Request interrupted')) { a.phase = 'stopped'; this.pending.clear(); return }
+      if (text.startsWith('[Request interrupted')) { a.phase = 'stopped'; a.open = {}; return }
       a.phase = 'work'
       if (!a.title && !a.parent) a.title = clean(text) || null
     }
@@ -146,9 +149,8 @@ export class Reader {
     const p = d.payload || {}, a = this.a, t = Date.parse(d.timestamp) || p.completed_at_ms
     if (!t) return
     if (d.type === 'session_meta') {
-      if (this.meta) return // a fork repeats its parent's header
-      this.meta = true
-      this.cwd = p.cwd; this.touch(t)
+      if (a.cwd) return // a fork repeats its parent's header
+      a.cwd = p.cwd || '/'; this.touch(t)
       const spawn = p.source?.subagent?.thread_spawn
       if (spawn) { a.parent = spawn.parent_thread_id; a.sub = spawn.agent_role || 'helper'; a.title ||= clean(spawn.agent_path?.split('/').pop() || spawn.agent_nickname || '') }
       const r = p.cwd && rootOf(p.cwd)
@@ -157,7 +159,7 @@ export class Reader {
       return
     }
     this.touch(t)
-    if (d.type === 'turn_context') { if (p.model) { a.model = p.model; a.family = familyOf(p.model) || 'codex' } if (p.cwd) this.cwd = p.cwd; return }
+    if (d.type === 'turn_context') { if (p.model) { a.model = p.model; a.family = familyOf(p.model) || 'codex' } if (p.cwd) a.cwd = p.cwd; return }
     if (d.type === 'event_msg') {
       if (p.type === 'task_started') a.phase = 'work'
       if (p.type === 'task_complete') a.phase = 'report'
@@ -166,8 +168,8 @@ export class Reader {
       const it = p.type === 'item_completed' && p.item
       if (!it) return
       if (it.type === 'UserMessage' && !a.title) a.title = clean((it.content || []).map((c) => c.text || '').join(' ')) || null
-      if (it.type === 'CommandExecution') { this.items = true; this.shell(t, it.command, it.cwd, it.exit_code !== 0, it.aggregated_output) }
-      if (it.type === 'FileChange') { this.items = true; for (const f of Object.keys(it.changes || {})) this.act(t, 'build', placeOf(f, this.cwd)) }
+      if (it.type === 'CommandExecution') { a.items = true; this.shell(t, it.command, it.cwd, it.exit_code !== 0, it.aggregated_output) }
+      if (it.type === 'FileChange') { a.items = true; for (const f of Object.keys(it.changes || {})) this.act(t, 'build', placeOf(f, this.a.cwd)) }
       if (it.type === 'Extension' && /search/.test(it.kind || '')) this.act(t, 'web')
       return
     }
@@ -176,16 +178,21 @@ export class Reader {
     try { args = JSON.parse(p.arguments || '{}') } catch { /* free text */ }
     if (p.name === 'update_plan') a.goals = (args.plan || []).map((g) => ({ text: clean(g.step), s: g.status }))
     if (/request_user_input/.test(p.name || '')) a.phase = 'ask'
-    if (this.items) return
+    if (a.items) return
     if (p.type === 'function_call' && (args.cmd || args.command)) {
-      const c = readCommand([].concat(args.cmd || args.command).pop(), args.workdir || this.cwd)
+      const c = readCommand([].concat(args.cmd || args.command).pop(), args.workdir || this.a.cwd)
       this.start(t, p.call_id, c.act, c.place)
     }
-    if (p.name === 'apply_patch') for (const m of String(p.input || '').matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)) this.act(t, 'build', placeOf(m[1].trim(), this.cwd))
-    if (/_output$/.test(p.type || '')) this.finish(t, p.call_id, /exit(ed)? (with )?code:? [1-9]/i.test(JSON.stringify(p.output ?? '').slice(0, 400)), p.output)
+    // A slow command answers "still running" first; its result comes back through a later write_stdin.
+    if (p.name === 'write_stdin' && a.open['session ' + args.session_id]) { a.open[p.call_id] = a.open['session ' + args.session_id]; delete a.open['session ' + args.session_id] }
+    if (p.name === 'apply_patch') for (const m of String(p.input || '').matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)) this.act(t, 'build', placeOf(m[1].trim(), this.a.cwd))
+    if (/_output$/.test(p.type || '') && a.open[p.call_id]) {
+      const text = typeof p.output === 'string' ? p.output : JSON.stringify(p.output ?? ''), running = text.slice(0, 600).match(/running with session ID (\d+)/i)
+      if (running) { a.open['session ' + running[1]] = a.open[p.call_id]; delete a.open[p.call_id] } else this.finish(t, p.call_id, /exit(ed)? (with )?code:? [1-9]/i.test(text.slice(0, 600)), text)
+    }
   }
   shell(t, command, cwd, bad, output) {
-    const c = readCommand([].concat(command).pop() || '', cwd || this.cwd)
+    const c = readCommand([].concat(command).pop() || '', cwd || this.a.cwd)
     if (c.act === 'test') { const v = verdict(bad, output); this.act(t, v === null ? 'run' : v ? 'pass' : 'fail', c.place) }
     else if (c.act === 'commit') { if (!bad) this.act(t, 'commit', c.place) }
     else this.act(t, c.act, c.place)
@@ -215,6 +222,8 @@ export function sources() {
 export class Watcher {
   constructor({ book = {}, from = sources(), onAct, onAgent, days = 45 }) {
     Object.assign(this, { from, onAct, onAgent, days })
+    // Counts are only safe to add to if they were made by the same rules.
+    if (book.v !== BOOK) book = {}
     this.agents = book.agents || {}
     this.offsets = book.offsets || {}
     this.readers = new Map()
@@ -225,7 +234,8 @@ export class Watcher {
     for (const [src, dir] of this.from) for (const file of walk(dir)) {
       let s
       try { s = fs.statSync(file) } catch { continue }
-      if (s.mtimeMs > since) out.push({ src, file, size: s.size, at: s.mtimeMs })
+      if (s.mtimeMs > since) // Keyed by name: Codex moves finished sessions to another folder.
+      out.push({ src, file, key: src + ' ' + path.basename(file), size: s.size, at: s.mtimeMs })
     }
     return out.sort((a, b) => b.at - a.at)
   }
@@ -233,8 +243,8 @@ export class Watcher {
     const base = path.basename(file, '.jsonl')
     return src === 'codex' ? base.match(/[0-9a-f]{8}-[0-9a-f-]{27}$/)?.[0] || base : base
   }
-  reader({ src, file }) {
-    if (this.readers.has(file)) return this.readers.get(file)
+  reader({ src, file, key }) {
+    if (this.readers.has(key)) return this.readers.get(key)
     const id = this.idOf(src, file)
     const r = new Reader(id, src, (e) => this.live && this.onAct?.(e), this.agents[id])
     this.agents[id] = r.a
@@ -245,13 +255,14 @@ export class Watcher {
         r.a.sub = m.agentType || 'helper'; r.a.title = clean(m.description || '') || null
       } catch { r.a.sub ||= 'helper' }
     }
-    this.readers.set(file, r)
+    this.readers.set(key, r)
     return r
   }
   async read(f) {
-    let at = this.offsets[f.file] || 0
-    if (at > f.size) at = 0
+    let at = this.offsets[f.key] || 0
     if (at === f.size) return false
+    // Rewritten and shorter: start that session over, so nothing is counted twice.
+    if (at > f.size) { at = 0; this.readers.delete(f.key); delete this.agents[this.idOf(f.src, f.file)] }
     const r = this.reader(f), fd = await fs.promises.open(f.file, 'r')
     try {
       const chunk = Buffer.allocUnsafe(1 << 21)
@@ -267,15 +278,15 @@ export class Watcher {
         rest = Buffer.from(data.subarray(from))
         at = pos - rest.length
       }
-      this.offsets[f.file] = at
+      this.offsets[f.key] = at
     } finally { await fd.close() }
     return r.a
   }
   async scan(onProgress) {
     const list = this.files()
-    let done = 0, total = list.reduce((n, f) => n + f.size - Math.min(f.size, this.offsets[f.file] || 0), 0) || 1
+    let done = 0, total = list.reduce((n, f) => n + f.size - Math.min(f.size, this.offsets[f.key] || 0), 0) || 1
     for (const f of list) {
-      const n = f.size - Math.min(f.size, this.offsets[f.file] || 0)
+      const n = f.size - Math.min(f.size, this.offsets[f.key] || 0)
       try { await this.read(f) } catch { /* rotated away while we looked */ }
       done += n
       onProgress?.(done / total)
@@ -288,9 +299,9 @@ export class Watcher {
     try {
       for (const f of this.files()) {
         if (Date.now() - f.at > DAY) break
-        try { const a = await this.read(f); if (a) this.onAgent?.(a, this.readers.get(f.file).pending.size) } catch { /* try again next time */ }
+        try { const a = await this.read(f); if (a) this.onAgent?.(a, this.readers.get(f.key).waiting) } catch { /* try again next time */ }
       }
     } finally { this.busy = false }
   }
-  book() { return { agents: this.agents, offsets: this.offsets } }
+  book() { return { v: BOOK, agents: this.agents, offsets: this.offsets } }
 }

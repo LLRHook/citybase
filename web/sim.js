@@ -18,7 +18,7 @@ export class Town {
   step() {
     const c = this.commits[this.n++]
     let add = 0, del = 0
-    for (const [i, a, d, net] of c.p) { this.lines[i] = Math.max(0, this.lines[i] + net); this.seen[i] = c.t; this.work[i]++; this.born[i] ||= c.t; add += a; del += d }
+    for (const [i, a, d, net] of c.p) { this.lines[i] += net; this.seen[i] = c.t; this.work[i]++; this.born[i] ||= c.t; add += a; del += d }
     const hero = this.heroOf(c)
     // Once we have an agent's own logs, those count instead of its commit trailers, so nothing is paid twice.
     if (!(this.people[c.w].kind === 'ai' && this.logsFrom && c.t >= this.logsFrom)) this.gain(hero, xpOfCommit(add, del))

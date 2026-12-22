@@ -43,8 +43,18 @@ test('a worktree counts as its main repository', () => {
   assert.equal(rootOf(path.join(where, 'nope')).main, where)
 })
 test('folders of projects are searched, and an empty repository is not a town', async () => {
-  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cb-')))
+  const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cb-')))
   for (const n of ['one', 'group/two']) { fs.mkdirSync(path.join(top, n), { recursive: true }); makeRepo(path.join(top, n)) }
   assert.deepEqual(reposUnder(top).map((p) => path.basename(p)).sort(), ['one', 'two'])
   assert.equal(await readRepo(path.join(top, 'one')), null)
+})
+test('merged branches, deleted pictures and wrong clocks still add up', async () => {
+  const { where, g, put } = makeRepo(), total = async () => { const t = new Town({ key: 'k', ...await readRepo(where) }); const n = t.total; t.seek(1); t.seek(99); assert.equal(t.total, n); return n }
+  put('a.js', 1); g('add', '.'); g('commit', '-qm', 'one')
+  g('checkout', '-qb', 'side'); put('b.js', 10); g('add', '.'); g('commit', '-qm', 'side'); g('checkout', '-q', 'main'); put('b.js', 10); g('add', '.'); g('commit', '-qm', 'main'); g('merge', '-q', '--no-edit', 'side')
+  assert.equal(await total(), 11)
+  fs.writeFileSync(path.join(where, 'p.png'), Buffer.from([0, 1, 2, 0, 3])); g('add', '.'); g('commit', '-qm', 'picture'); assert.equal(await total(), 27)
+  g('rm', '-q', 'p.png'); g('commit', '-qm', 'no picture'); assert.equal(await total(), 11)
+  put('c.js', 10); g('add', '.'); g('commit', '-qm', 'late', '--date', '2030-01-02T00:00:00Z'); g('rm', '-q', 'c.js'); g('commit', '-qm', 'early', '--date', '2001-01-01T00:00:00Z')
+  assert.equal(await total(), 11)
 })

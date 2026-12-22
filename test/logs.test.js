@@ -4,10 +4,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { Reader, Watcher, readCommand, verdict } from '../server/logs.js'
+import { Reader, Watcher, expand, readCommand, verdict } from '../server/logs.js'
 import { Town, questSize, stages, stateOf } from '../web/sim.js'
 
-const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cb-')))
+const repo = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cb-')))
 fs.mkdirSync(path.join(repo, '.git')); fs.mkdirSync(path.join(repo, 'src')); fs.writeFileSync(path.join(repo, 'src/a.js'), '')
 const T = Date.parse('2026-12-01T10:00:00Z'), at = (s) => new Date(T + s * 1000).toISOString()
 const say = (s, content, more = {}) => JSON.stringify({ type: 'assistant', timestamp: at(s), cwd: repo, message: { model: 'claude-opus-5-6', content, ...more } })
@@ -21,10 +21,11 @@ test('shell commands are sorted by what they are for', () => {
   assert.equal(act("sed -i '' s/a/b/ src/a.js"), 'build'); assert.equal(act('node server.js'), 'run')
   assert.deepEqual(readCommand('cat src/a.js', repo).place, { repo, path: 'src/a.js' })
   assert.deepEqual(readCommand(`cat ${repo}/src/a.js`, '/').place, { repo, path: 'src/a.js' })
+  assert.equal(expand('/c/Users/me/a.js', true), 'C:/Users/me/a.js'); assert.equal(expand('/c/Users/me/a.js', false), '/c/Users/me/a.js')
 })
 test('a test result is only claimed when the log shows one', () => {
   assert.equal(verdict(false, 'Tests  12 passed (12)'), true); assert.equal(verdict(false, '1 failed, 11 passed'), false); assert.equal(verdict(false, 'ℹ pass 9\nℹ fail 0'), true)
-  assert.equal(verdict(true, 'boom'), false); assert.equal(verdict(false, 'hello'), null); assert.equal(verdict(false, '0 failed, 3 passed'), true)
+  assert.equal(verdict(true, 'boom'), false); assert.equal(verdict(false, 'hello'), null); assert.equal(verdict(true, '1 passed\nERROR: coverage below threshold'), false); assert.equal(verdict(false, '0 failed, 3 passed'), true)
 })
 test('a Claude session is read as a quest', () => {
   const acts = [], r = new Reader('s1', 'claude', (e) => acts.push(e.act))
@@ -75,4 +76,28 @@ test('agents working at the same time get their own seat; one after another shar
 test('state follows the clock', () => {
   const now = 1e12, s = (phase, mins, busy) => stateOf({ phase, last: now - mins * 6e4, busy }, now)
   assert.equal(s('work', 1), 'working'); assert.equal(s('work', 10), 'stopped'); assert.equal(s('work', 10, 1), 'working'); assert.equal(s('report', 5), 'reported'); assert.equal(s('report', 90), 'done'); assert.equal(s('ask', 90), 'asking')
+})
+test('a result that arrives after a restart still counts', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-')), file = path.join(dir, 's8.jsonl'), from = [['claude', dir]]
+  fs.writeFileSync(file, say(1, [use('1', 'Bash', { command: 'npm test' })]) + '\n')
+  const w = new Watcher({ from }); await w.scan()
+  fs.appendFileSync(file, back(2, '1', '3 passed') + '\n')
+  const again = new Watcher({ from, book: JSON.parse(JSON.stringify(w.book())) }); await again.scan()
+  assert.equal(again.agents.s8.repos[repo].pass, 1)
+})
+test('a slow Codex command is followed to its end', () => {
+  const r = new Reader('c2', 'codex'), f = (payload, s) => r.feed(JSON.stringify({ type: 'response_item', timestamp: at(s), payload }))
+  r.feed(JSON.stringify({ type: 'session_meta', timestamp: at(0), payload: { cwd: repo } }))
+  f({ type: 'function_call', name: 'exec_command', call_id: 'a', arguments: JSON.stringify({ cmd: 'npm test' }) }, 1); f({ type: 'function_call_output', call_id: 'a', output: 'Process running with session ID 77' }, 2)
+  f({ type: 'function_call', name: 'write_stdin', call_id: 'b', arguments: JSON.stringify({ session_id: 77 }) }, 3); f({ type: 'function_call_output', call_id: 'b', output: 'Process running with session ID 77' }, 4)
+  assert.equal(r.waiting, 1)
+  f({ type: 'function_call', name: 'write_stdin', call_id: 'c', arguments: JSON.stringify({ session_id: 77 }) }, 5); f({ type: 'function_call_output', call_id: 'c', output: 'Process exited with code 0\n3 passed' }, 6)
+  const w = r.a.repos[repo]; assert.deepEqual([w.pass, w.run, r.waiting], [1, 0, 0])
+})
+test('a shortened log and a moved log are not counted twice', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-')), file = path.join(dir, 's7.jsonl'), one = say(1, [use('1', 'Read', { file_path: repo + '/src/a.js' })]) + '\n', two = say(2, [use('2', 'Read', { file_path: repo + '/src/a.js' })]) + '\n'
+  fs.writeFileSync(file, one + two)
+  const w = new Watcher({ from: [['claude', dir]] }); await w.scan(); assert.equal(w.agents.s7.repos[repo].scout, 2)
+  fs.mkdirSync(path.join(dir, 'archive')); fs.renameSync(file, path.join(dir, 'archive', 's7.jsonl')); await w.poll(); assert.equal(w.agents.s7.repos[repo].scout, 2)
+  fs.writeFileSync(path.join(dir, 'archive', 's7.jsonl'), one); await w.poll(); assert.equal(w.agents.s7.repos[repo].scout, 1)
 })

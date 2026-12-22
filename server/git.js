@@ -21,6 +21,7 @@ export function git(cwd, args) {
 const roots = new Map()
 const tmp = [os.tmpdir(), '/tmp', '/private/tmp', '/private/var/folders', '/var/folders'].map((p) => p + path.sep)
 export function rootOf(dir) {
+  if (process.platform === 'win32') dir = dir[0].toUpperCase() + dir.slice(1)
   if (roots.has(dir)) return roots.get(dir)
   let found = null
   if (!tmp.some((t) => (dir + path.sep).startsWith(t)) || process.env.CITYBASE_ALLOW_TMP) {
@@ -105,21 +106,37 @@ export function parseLog(text) {
       else file.lines = Math.max(0, file.lines + Number(m[1]) - Number(m[2]))
       const add = binary ? Math.max(0, file.lines - before) : Math.min(Number(m[1]), 6000), del = binary ? 0 : Math.min(Number(m[2]), 6000)
       file.churn += add + del
-      touched.push([file, add, del, file.lines - before])
+      touched.push(file.latest = [file, add, del, file.lines - before])
     }
     commits.push({ hash, t: Number(at), who, msg: subject, touched })
   }
   return { files, commits, people }
 }
 
+/**
+ * Commits on two branches can add the same lines, a merge can drop a file, and git does not say
+ * when a binary is deleted. So the files as they are now have the last word, applied at the last
+ * commit that touched each one.
+ */
+export function settle(files, text) {
+  const now = new Map()
+  for (const line of (text || '').split('\n')) { const m = line.match(/^(-|\d+)\t(?:-|\d+)\t(.+)$/); if (m) now.set(m[2], m[1] === '-' ? 16 : Number(m[1])) }
+  for (const f of [...files].reverse()) {
+    const want = now.get(f.path) ?? 0
+    now.delete(f.path) // a path that was deleted and made again belongs to its latest file
+    f.latest[3] += want - f.lines; f.lines = want
+  }
+}
+
 /** A whole repository as a town: buildings with fixed squares, and the commits that raised them. */
 export async function readRepo(dir, pinned = {}) {
   const [text, ls, branch, origin] = await Promise.all([
-    git(dir, ['log', '--no-merges', '--reverse', '-M', '--numstat', '--format=' + FORMAT, 'HEAD']),
+    git(dir, ['log', '--no-merges', '--date-order', '--reverse', '-M', '--numstat', '--format=' + FORMAT, 'HEAD']),
     git(dir, ['ls-files']), git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']), git(dir, ['config', '--get', 'remote.origin.url'])])
   if (!text) return null
   const { files, commits, people } = parseLog(text)
-  // A conflict resolved inside a merge can delete a file without a commit we saw. The index settles it.
+  const empty = (await git(dir, ['hash-object', '-t', 'tree', '--stdin']))?.trim()
+  settle(files, empty && await git(dir, ['diff', '--numstat', '--no-renames', '--no-ext-diff', empty, 'HEAD']))
   const now = new Set((ls || '').split('\n'))
   const kept = files.filter((f) => counts(f.path))
   const ids = leavesOf(kept.map((f) => [f.path, Math.min(f.churn, 4000) + 1]))
@@ -140,6 +157,8 @@ export async function readRepo(dir, pinned = {}) {
     p.top.push([f.path, f.lines])
   }
   for (const p of plots) p.top = p.top.sort((a, b) => b[1] - a[1]).slice(0, 5)
+  // Parents always come before children here. Clocks do not, so time is only allowed to move forward.
+  let clock = 0
   const slim = commits.map((c) => {
     const by = new Map()
     for (const [f, add, del, net] of c.touched) {
@@ -148,8 +167,9 @@ export async function readRepo(dir, pinned = {}) {
       v[1] += add; v[2] += del; v[3] += net
       by.set(i, v)
     }
-    return { h: c.hash, t: c.t, w: c.who, m: c.msg.slice(0, 120), p: [...by.values()] }
-  }).sort((a, b) => a.t - b.t)
+    clock = Math.max(clock, Math.min(c.t, Date.now() / 1000 | 0))
+    return { h: c.hash, t: clock, w: c.who, m: c.msg.slice(0, 120), p: [...by.values()] }
+  })
   const name = origin?.trim().replace(/\/$/, '').replace(/\.git$/, '').split(/[/:]/).pop() || path.basename(dir)
   return { name, branch: (branch || '').trim(), plots, people, commits: slim }
 }
