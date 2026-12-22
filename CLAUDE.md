@@ -1,15 +1,6 @@
 # Claude Code project notes
 
-[AGENTS.md](AGENTS.md) is the shared handbook. Read it and the
-[documentation index](docs/README.md) before changing the project.
-
-Use `gh` for PRs, checks and reviews. Follow conventional commits and the
-squash-merge convention; the global `/commit` skill does not produce subjects
-this repository accepts. Never bypass hooks.
-
-The primary app is Godot plus the Node core. The legacy Electron renderer
-requires its preload bridge; there is no browser-only frontend. Keep production
-services as pure factories where possible and keep native glue thin.
+[AGENTS.md](AGENTS.md) is the shared handbook. Read it first.
 
 <!-- cycle:project-cycle begin (written by trackers.py install) -->
 ### Project-cycle files (`bugs.md` / `features.md` / `CHANGELOG.md` / `VERIFICATION.md` / `README.md`)

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>citybase</title>
+<meta name="description" content="Watch your projects grow into towns, and your coding agents walk around in them.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="map" tabindex="0" aria-label="Map of your projects. Drag to move, scroll to zoom, click a building or a person."></canvas>
+
+<aside id="side">
+  <header><h1>citybase</h1><button id="fold" aria-expanded="true" aria-controls="lists">hide</button></header>
+  <div id="lists">
+    <nav aria-label="Projects"><ul id="towns"></ul></nav>
+    <section id="here" hidden>
+      <h2 id="questsH">Quests</h2><ul id="quests"></ul>
+      <h2 id="guildH">Guild</h2><ul id="guild"></ul>
+    </section>
+  </div>
+  <p id="scan" role="status"></p>
+</aside>
+
+<div id="tools" role="toolbar" aria-label="View">
+  <button id="follow" aria-pressed="false">follow the work</button>
+  <button id="light">day</button>
+  <button id="key" aria-expanded="false">what am I looking at?</button>
+</div>
+
+<article id="card" hidden aria-live="polite"></article>
+<ol id="news" aria-live="off"></ol>
+
+<form id="time" hidden>
+  <button id="play" type="button">play history</button>
+  <div class="track"><canvas id="bars" aria-hidden="true"></canvas><input id="seek" type="range" min="1" step="1" aria-label="Moment in history"></div>
+  <output id="when"></output>
+</form>
+
+<dialog id="legend">
+  <h2>What am I looking at?</h2>
+  <p>Each island is a project. Nothing here is made up: it all comes from git history and the logs your coding agents already write.</p>
+  <dl id="rules"></dl>
+  <form method="dialog"><button>got it</button></form>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

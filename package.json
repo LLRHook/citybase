@@ -1,82 +1,15 @@
 {
   "name": "citybase",
-  "productName": "Citybase",
+  "version": "4.0.0",
+  "description": "Watch your projects grow into towns, and your coding agents walk around in them.",
   "private": true,
-  "version": "3.0.0",
   "type": "module",
-  "main": "electron/main/main.cjs",
-  "engines": {
-    "node": "^24.15.0 || ^26.0.0"
-  },
+  "bin": { "citybase": "bin/citybase.js" },
+  "files": ["bin", "server", "web"],
+  "engines": { "node": ">=22" },
   "scripts": {
-    "build": "vite build",
-    "lint": "eslint .",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
-    "test:godot": "node scripts/test-godot.mjs",
-    "test:e2e": "playwright test",
-    "dev:desktop": "concurrently -k -n vite,electron -c blue,magenta \"vite\" \"wait-on http://localhost:5173 && electron . --dev\"",
-    "build:desktop": "vite build",
-    "start:desktop": "electron .",
-    "core": "node core/server.cjs",
-    "package:dir": "npm run build:desktop && electron-builder --dir",
-    "package:mac": "npm run build:desktop && electron-builder --mac --config.mac.identity=null",
-    "postinstall": "git config core.hooksPath hooks || exit 0",
-    "package:v4": "node scripts/package-v4.mjs"
+    "start": "node bin/citybase.js",
+    "test": "node --test"
   },
-  "build": {
-    "appId": "com.llrhook.citybase",
-    "productName": "Citybase",
-    "asar": true,
-    "directories": {
-      "output": "dist-electron"
-    },
-    "files": [
-      "package.json",
-      "electron/**/*",
-      "dist/**/*"
-    ],
-    "mac": {
-      "target": [
-        {
-          "target": "dir",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ],
-      "category": "public.app-category.developer-tools",
-      "identity": null
-    }
-  },
-  "dependencies": {
-    "ws": "^8.21.1"
-  },
-  "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.62.1",
-    "@testing-library/jest-dom": "^7.0.0",
-    "@testing-library/react": "^16.3.2",
-    "@testing-library/user-event": "^14.6.3",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.5",
-    "@vitest/coverage-v8": "^4.1.12",
-    "concurrently": "^10.0.4",
-    "electron": "^43.3.0",
-    "electron-builder": "^26.15.3",
-    "esbuild": "^0.28.1",
-    "eslint": "^10.8.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.3",
-    "globals": "^17.9.0",
-    "jsdom": "^30.0.1",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
-    "vite": "^8.2.0",
-    "vitest": "^4.1.10",
-    "wait-on": "^9.1.0"
-  }
+  "repository": "github:LLRHook/citybase"
 }

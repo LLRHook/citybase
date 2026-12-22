@@ -1,0 +1,69 @@
+@font-face { font-family: "Departure Mono"; src: url(departure-mono.woff2) format("woff2"); font-display: block }
+:root { --ink: #22182d; --raise: #33253f; --line: #4a3859; --text: #f6ecd9; --dim: #b7a6c0; --gold: #ffcf5c; --red: #ff8d78; --green: #a4d77d; --side: 286px; --gap: 11px }
+* { box-sizing: border-box; margin: 0 }
+[hidden] { display: none !important }
+html, body { height: 100%; overflow: hidden; background: #2f8a9b; color: var(--text); font: 11px/16px "Departure Mono", ui-monospace, monospace; -webkit-font-smoothing: none }
+#map { position: fixed; inset: 0; width: 100%; height: 100%; outline: 0; touch-action: none; cursor: grab }
+#map.over { cursor: pointer } #map.drag { cursor: grabbing }
+button { font: inherit; color: var(--text); background: var(--ink); border: 0; padding: 6px 10px; cursor: pointer }
+button:hover, button[aria-pressed=true], button[aria-expanded=true]:not(#fold) { background: var(--gold); color: var(--ink) }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+h1 { font-size: 22px; line-height: 22px; font-weight: 400 } h2 { font-size: 11px; font-weight: 400; color: var(--gold) }
+ul, ol { list-style: none; padding: 0 }
+/* pixel corners */
+#side, #card, #time, dialog, #tools button { clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px)) }
+
+#side { position: fixed; left: var(--gap); top: var(--gap); width: var(--side); max-height: calc(100% - var(--gap) * 2); background: var(--ink); display: flex; flex-direction: column }
+#side header { display: flex; justify-content: space-between; align-items: center; padding: 12px 8px 12px 14px }
+#fold { color: var(--dim) } #fold:hover { color: var(--ink) }
+#lists { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-bottom: 8px }
+#side.shut #lists, #side.shut #scan { display: none } #side.shut { width: auto }
+#side h2 { padding: 14px 14px 4px }
+#scan { padding: 0 14px 12px; color: var(--dim) } #scan:empty { display: none }
+#towns { max-height: 232px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; width: 100%; text-align: left; background: none; padding: 5px 14px; align-items: center }
+.row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .row small { font-size: 11px; color: var(--dim); white-space: nowrap }
+.row:hover { background: var(--raise); color: var(--text) } .row[aria-current=true] { background: var(--gold); color: var(--ink) } .row[aria-current=true] small { color: var(--ink) }
+.row.child { padding-left: 28px }
+.live { color: var(--green) !important } .asks { color: var(--red) !important } .waits { color: var(--gold) !important }
+.row[aria-current=true] :is(.live, .asks, .waits) { color: var(--ink) !important }
+#quests .row, #guild .row { row-gap: 1px }
+.steps { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-top: 3px }
+.steps i { height: 3px; background: var(--line) } .steps i.on { background: var(--green) } .steps i.bad { background: var(--red) }
+.more { color: var(--dim); background: none; padding: 5px 14px; width: 100%; text-align: left } .more:hover { background: var(--raise); color: var(--text) }
+.empty { padding: 2px 14px 6px; color: var(--dim) }
+#guild .row { grid-template-columns: 26px 1fr auto } #guild canvas { width: 22px; height: 28px; image-rendering: pixelated; grid-row: span 2 } #guild .row small.sub { grid-column: 2 } #guild .row b { font-weight: 400; color: var(--gold) } .row[aria-current=true] b { color: var(--ink) !important }
+.xp { height: 3px; background: var(--line); align-self: center; min-width: 56px } .xp i { display: block; height: 100%; background: var(--gold) }
+
+#tools { position: fixed; right: var(--gap); top: var(--gap); display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - var(--side) - 40px) }
+#card { position: fixed; right: var(--gap); top: 50px; width: 292px; max-height: calc(100% - 130px); overflow: auto; background: var(--ink); padding: 14px }
+#card h2 { font-size: 22px; line-height: 24px; color: var(--text); overflow-wrap: anywhere; padding-right: 48px } #card h2.long { font-size: 11px; line-height: 16px }
+#card .x { position: absolute; right: 6px; top: 8px; color: var(--dim) } #card .x:hover { color: var(--ink) }
+#card p { margin-top: 6px; color: var(--dim) } #card p.note { color: var(--text) }
+#card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin-top: 12px } #card dt { color: var(--dim) } #card dd { text-align: right; overflow-wrap: anywhere }
+#card h3 { font-size: 11px; font-weight: 400; color: var(--gold); margin-top: 14px }
+#card li { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 2px 0 } #card li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left } #card li.t span { direction: ltr; white-space: normal } #card li small { font-size: 11px; color: var(--dim) }
+#card .xp { margin-top: 10px; height: 5px } #card .steps { margin-top: 12px } #card .steps i { height: 5px }
+#card .steps + div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-top: 3px; color: var(--dim) }
+
+#news { position: fixed; right: var(--gap); bottom: 66px; width: min(420px, calc(100% - var(--side) - 40px)); pointer-events: none; text-align: right }
+#news li { animation: news 7s forwards; margin-top: 3px } #news li span { background: var(--ink); padding: 3px 8px; display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top }
+#news b { font-weight: 400; color: var(--gold) }
+@keyframes news { 0% { opacity: 0; transform: translateY(6px) } 3%, 80% { opacity: 1; transform: none } 100% { opacity: 0 } }
+#time { position: fixed; left: calc(var(--side) + var(--gap) * 2); right: var(--gap); bottom: var(--gap); height: 44px; background: var(--ink); display: flex; align-items: center; gap: 12px; padding: 0 14px 0 6px }
+#play { background: var(--raise); min-width: 104px } #play:hover { background: var(--gold) }
+.track { flex: 1; position: relative; height: 30px; min-width: 60px } #bars { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated }
+#seek { appearance: none; -webkit-appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; background: none; cursor: ew-resize }
+#seek::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 30px; background: var(--gold) } #seek::-moz-range-thumb { width: 4px; height: 30px; background: var(--gold); border: 0; border-radius: 0 }
+#when { white-space: nowrap; color: var(--dim); min-width: 150px; text-align: right }
+
+dialog { margin: auto; background: var(--ink); color: var(--text); border: 0; padding: 22px; width: min(620px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto } dialog::backdrop { background: rgb(28 16 40 / .55) }
+dialog h2 { font-size: 22px; line-height: 24px; color: var(--text) } dialog p { margin: 8px 0 14px; color: var(--dim); max-width: 60ch }
+#rules { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px } #rules dt { color: var(--gold) }
+dialog button { margin-top: 18px; background: var(--raise) }
+@media (max-width: 760px) {
+  :root { --side: 100% } #side { width: calc(100% - var(--gap) * 2); max-height: 50% } #side.shut { width: auto }
+  #tools { top: auto; bottom: 66px; right: var(--gap); max-width: none } #news { display: none } #time { left: var(--gap) } #when { min-width: 0 } #card { top: auto; bottom: 66px; left: var(--gap); width: auto; max-height: 45% }
+  #rules { grid-template-columns: 1fr; gap: 0 } #rules dd { margin-bottom: 8px }
+}
+@media (prefers-reduced-motion: reduce) { #news li { animation: none } }
