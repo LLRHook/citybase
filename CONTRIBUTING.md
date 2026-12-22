@@ -16,4 +16,4 @@ node --test   # the page's own rules
 
 ## Releasing
 
-Set `version` in `Cargo.toml`, merge, then push a matching tag (`git tag v4.2.0 && git push origin v4.2.0`). GitHub builds the Mac and Windows downloads, tests them and publishes the release. `scripts/package-mac.sh <folder>` makes the Mac app locally; set `SIGN_AS` to sign it.
+Set `version` in `Cargo.toml`, merge, then push a matching tag (`git tag v4.2.0 && git push origin v4.2.0`). GitHub builds the Mac and Windows downloads, tests them and publishes the release. `scripts/package-mac.sh <folder>` makes the Mac app locally. `scripts/sign-mac.sh` signs it on GitHub, using the repo secrets named at its top.

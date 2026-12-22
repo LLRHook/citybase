@@ -27,5 +27,5 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Out of scope:** (now) everything — this is a tracked deferral, not ready work.
 - **Bump:** minor
 - **Status:** shipped-pending-migration
-- **Implementation:** Mac app and Windows program built, tested and published by a tag-triggered release workflow. Unsigned; signing needs certificates.
+- **Implementation:** Mac app and Windows program built, tested and published by a tag-triggered release workflow. The Mac app is signed and notarized; Windows is unsigned.
 - **Docs:** README.md, CONTRIBUTING.md, docs/release-notes.md

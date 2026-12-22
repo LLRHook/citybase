@@ -19,6 +19,14 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin && rustup default stable
       - run: cargo test --locked
       - run: scripts/package-mac.sh dist aarch64-apple-darwin x86_64-apple-darwin
+      # Only this step sees the certificate.
+      - run: scripts/sign-mac.sh dist
+        env:
+          MAC_CERT: ${{ secrets.MAC_CERT }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: { name: mac, path: dist/citybase-mac.zip, if-no-files-found: error }
 
