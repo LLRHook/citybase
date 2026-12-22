@@ -5,8 +5,8 @@
 ## How to check it
 
 ```sh
-npm test
-node bin/citybase.js .
+cargo test && node --test
+cargo run --release -- .
 ```
 
 ## Risk

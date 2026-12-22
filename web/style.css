@@ -3,7 +3,7 @@
 * { box-sizing: border-box; margin: 0 }
 [hidden] { display: none !important }
 html, body { height: 100%; overflow: hidden; background: #2f8a9b; color: var(--text); font: 11px/16px "Departure Mono", ui-monospace, monospace; -webkit-font-smoothing: none }
-#map { position: fixed; inset: 0; width: 100%; height: 100%; outline: 0; touch-action: none; cursor: grab }
+#map { position: fixed; inset: 0; width: 100%; height: 100%; outline: 0; touch-action: none; cursor: grab; image-rendering: pixelated }
 #map.over { cursor: pointer } #map.drag { cursor: grabbing }
 button { font: inherit; color: var(--text); background: var(--ink); border: 0; padding: 6px 10px; cursor: pointer }
 button:hover, button[aria-pressed=true], button[aria-expanded=true]:not(#fold) { background: var(--gold); color: var(--ink) }
@@ -19,7 +19,8 @@ ul, ol { list-style: none; padding: 0 }
 #lists { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-bottom: 8px }
 #side.shut #lists, #side.shut #scan { display: none } #side.shut { width: auto }
 #side h2 { padding: 14px 14px 4px }
-#scan { padding: 0 14px 12px; color: var(--dim) } #scan:empty { display: none }
+#scan { padding: 0 14px 12px; color: var(--dim) } #scan:empty { display: none } #scan a { color: var(--gold) }
+
 #towns { max-height: 232px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
 .row { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; width: 100%; text-align: left; background: none; padding: 5px 14px; align-items: center }
 .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .row small { font-size: 11px; color: var(--dim); white-space: nowrap }

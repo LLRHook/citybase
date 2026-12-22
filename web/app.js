@@ -14,6 +14,7 @@ const num = (n) => Math.round(n).toLocaleString('en-US')
 const ago = (ms) => { const m = (Date.now() - ms) / 6e4; return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : m < 43200 ? `${Math.round(m / 1440)}d ago` : new Date(ms).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) }
 const day = (t) => new Date(t * 1000).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
 const inset = () => (innerWidth > 760 ? [30, 20, 60, $('side').classList.contains('shut') ? 0 : 300] : [50, 0, 60, 0])
+const side = () => inset()[1] - inset()[3]
 
 // ---- facts coming in
 function setRepo(data) {
@@ -50,12 +51,12 @@ function onAct(e) {
   let hero = t.seat?.get(e.id)
   if (!hero) { const a = agents.get(e.id); if (!a) return; a.repos[e.repo] ||= { first: e.t, last: e.t, scout: 0, build: 0, run: 0, web: 0, test: 0, pass: 0, fail: 0, commit: 0 }; t.setAgents([...agents.values()]); v.crew(); hero = t.seat.get(e.id) }
   const a = v.work(hero, e.plot, ICON[e.act] || 'think', e.act === 'testing' ? 20 : 6)
-  if (e.act === 'fail') { v.slimes.set(e.plot, { by: e.id }); v.say(e.plot, 'test failed', '#ffb1a1') }
-  if (e.act === 'pass') { for (const [p, m] of v.slimes) if (p === e.plot || m.by === e.id) v.slimes.delete(p); v.say(e.plot, 'tests pass', '#c9f0a4') }
+  if (e.act === 'fail') { v.slimes.set(e.plot, { by: e.id }); v.stale(); v.say(e.plot, 'test failed', '#ffb1a1') }
+  if (e.act === 'pass') { for (const [p, m] of v.slimes) if (p === e.plot || m.by === e.id) v.slimes.delete(p); v.stale(); v.say(e.plot, 'tests pass', '#c9f0a4') }
   if (e.act === 'commit') { v.say(e.plot, 'landed', '#ffe08a'); const [x, y] = t.plots[e.plot].at; v.burst((x - y) * 2 * PITCH, (x + y) * PITCH - 40, 40, ['#ffe08a', '#e2603f', '#8fd0d8', '#fffaf0', '#a4d77d'], 80) }
   const line = `<b>${esc(a?.name || 'Someone')}</b> ${VERB[e.act] || 'is at'} ${esc(plotName(t, e.plot))}${e.repo === current ? '' : ` in ${esc(t.name)}`}`
   if (line !== lastNews && VERB[e.act]) news(lastNews = line)
-  if (follow && a) { if (current !== e.repo) choose(e.repo, false); const [x, y] = v.spot(e.plot), z = Math.max(3, Math.min(5, scene.cam.z)); scene.go(v.x + (x - y) * 2 + (inset()[1] - inset()[3]) * scene.dpr / 2 / z, v.y + x + y - 24, z) }
+  if (follow && a) { if (current !== e.repo) choose(e.repo, false); scene.visit(v, v.spot(e.plot), side()) }
 }
 /** Put everyone who is mid-quest where their log last saw them. */
 function station() {
@@ -80,7 +81,7 @@ function news(html) { const li = el('li', { innerHTML: `<span>${html}</span>` })
 function play(on) {
   const t = towns.get(current)
   if (!t) return
-  if (on) { if (t.live) { t.seek(1); const v = scene.views.get(current); v.slimes.clear(); v.sync(true); v.actors.clear(); v.crew() } playing = { t, rate: Math.max(1.6, t.commits.length / 45), acc: 0 }; $('play').textContent = 'pause' } else { playing = null; $('play').textContent = t.live ? 'play history' : 'keep going' }
+  if (on) { if (t.live) { t.seek(1); const v = scene.views.get(current); v.slimes.clear(); v.stale(); v.sync(true); v.actors.clear(); v.crew() } playing = { t, rate: Math.max(1.6, t.commits.length / 45), acc: 0 }; $('play').textContent = 'pause' } else { playing = null; $('play').textContent = t.live ? 'play history' : 'keep going' }
   clock()
 }
 function advance(dt) {
@@ -144,7 +145,7 @@ function lists() {
     ...(qs.length > 5 && !moreQuests ? [el('button', { className: 'more', onclick: () => { moreQuests = true; lists() } }, `${qs.length - 5} older`)] : []),
     ...(qs.length ? [] : [el('p', { className: 'empty' }, 'No agent has worked here lately. The town is built from git alone.')]))
   const crew = t.roster().slice(0, 14)
-  $('guild').replaceChildren(...crew.map((h) => { const c = el('canvas', { width: 22, height: 28 }); c.getContext('2d').drawImage(person(h.cls, 'stand', 0, false), 0, 0); const lo = xpFor(h.level), hi = xpFor(h.level + 1); return el('li', {}, el('button', { className: 'row', 'aria-current': String(sel?.actor?.key === h.key), onclick: () => { const v = scene.views.get(current), a = v.actors.get(h.key); if (a) { select({ view: v, actor: a }); const z = Math.max(4, scene.cam.z); scene.go(v.x + (a.x - a.y) * 2 + (inset()[1] - inset()[3]) * scene.dpr / 2 / z, v.y + a.x + a.y - 20, z) } } }, c, el('span', {}, h.name), el('b', {}, `level ${h.level}`), el('small', { className: 'sub' }, CLASSES[h.cls].title), el('div', { className: 'xp' }, el('i', { style: `width:${Math.round((h.xp - lo) / (hi - lo) * 100)}%` })))) }))
+  $('guild').replaceChildren(...crew.map((h) => { const c = el('canvas', { width: 22, height: 28 }); c.getContext('2d').drawImage(person(h.cls, 'stand', 0, false), 0, 0); const lo = xpFor(h.level), hi = xpFor(h.level + 1); return el('li', {}, el('button', { className: 'row', 'aria-current': String(sel?.actor?.key === h.key), onclick: () => { const v = scene.views.get(current), a = v.actors.get(h.key); if (a) { select({ view: v, actor: a }); scene.visit(v, [a.x, a.y], side()) } } }, c, el('span', {}, h.name), el('b', {}, `level ${h.level}`), el('small', { className: 'sub' }, CLASSES[h.cls].title), el('div', { className: 'xp' }, el('i', { style: `width:${Math.round((h.xp - lo) / (hi - lo) * 100)}%` })))) }))
 }
 const facts = (rows) => el('dl', {}, ...rows.filter((r) => r && r[1] !== null && r[1] !== undefined && r[1] !== '').flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))]))
 function card() {
@@ -199,7 +200,7 @@ const up = (e) => {
   held.delete(e.pointerId); map.classList.remove('drag')
   if (from && !from[2] && e.type === 'pointerup') {
     const hit = scene.pick(e.clientX, e.clientY)
-    if (hit && hit.view.town.key !== current) choose(hit.view.town.key, scene.cam.z < 2)
+    if (hit && hit.view.town.key !== current) choose(hit.view.town.key, scene.zoomed < 1)
     select(hit && (hit.actor || hit.plot !== undefined) ? hit : null); lists()
   }
   if (!held.size) from = null
@@ -214,20 +215,20 @@ addEventListener('keydown', (e) => {
   moved = true; e.preventDefault()
 })
 function setFollow(on) { follow = on; $('follow').setAttribute('aria-pressed', String(on)) }
-$('follow').onclick = () => { setFollow(!follow); if (follow) for (const a of [...agents.values()].sort((a, b) => b.last - a.last)) if (a.here && stateOf(a) === 'working') { choose(a.here[0], false); const v = scene.views.get(a.here[0]), [x, y] = v.spot(a.here[1]); scene.go(v.x + (x - y) * 2, v.y + x + y - 24, 4); break } }
+$('follow').onclick = () => { setFollow(!follow); if (follow) for (const a of [...agents.values()].sort((a, b) => b.last - a.last)) if (a.here && stateOf(a) === 'working') { choose(a.here[0], false); const v = scene.views.get(a.here[0]); scene.visit(v, v.spot(a.here[1]), side()); break } }
 const hourPhase = () => { const h = new Date().getHours(); return h < 5 || h >= 20 ? 2 : h < 8 ? 3 : h >= 17 ? 1 : 0 }
 $('light').onclick = () => { scene.phase = (scene.phase + 1) % 4; $('light').textContent = ['day', 'dusk', 'night', 'dawn'][scene.phase] }
 $('key').onclick = () => $('legend').showModal()
 $('fold').onclick = () => { const shut = $('side').classList.toggle('shut'); $('fold').textContent = shut ? 'show' : 'hide'; $('fold').setAttribute('aria-expanded', String(!shut)) }
 $('play').onclick = () => play(!playing)
 $('time').onsubmit = (e) => e.preventDefault()
-$('seek').oninput = () => { const t = towns.get(current), v = scene.views.get(current), n = Number($('seek').value), back = n < t.n; if (playing) play(false); t.seek(n); v.slimes.clear(); if (back) v.actors.clear(); v.sync(true); v.crew(); $('play').textContent = t.live ? 'play history' : 'keep going'; clock(); lists(); card() }
+$('seek').oninput = () => { const t = towns.get(current), v = scene.views.get(current), n = Number($('seek').value), back = n < t.n; if (playing) play(false); t.seek(n); v.slimes.clear(); v.stale(); if (back) v.actors.clear(); v.sync(true); v.crew(); $('play').textContent = t.live ? 'play history' : 'keep going'; clock(); lists(); card() }
 
 function aim(jump) { const key = focus && towns.has(focus) ? focus : null; if (key) { current = key; requestAnimationFrame(bars) } scene.fit(key || (towns.size === 1 ? [...towns.keys()][0] : null), inset(), jump) }
 const handle = (m) => {
   if (m.k === 'hello') { focus = m.focus || focus; if (focus && towns.has(focus) && !moved) aim(true) }
   if (m.k === 'repo') setRepo(m.repo)
-  if (m.k === 'dirty') { const t = towns.get(m.repo); if (t) { t.dirty = m.dirty; paint() } }
+  if (m.k === 'dirty') { const t = towns.get(m.repo); if (t) { t.dirty = m.dirty; scene.views.get(m.repo).stale(); paint() } }
   if (m.k === 'agents') setAgents(m.list)
   if (m.k === 'agent') setAgent(m.a)
   if (m.k === 'act') onAct(m)
@@ -253,12 +254,22 @@ async function start() {
   if (saved) {
     focus = saved.repos[0].key
     handle({ k: 'agents', list: saved.agents }); for (const repo of saved.repos) handle({ k: 'repo', repo }); handle({ k: 'agents', list: saved.agents }); handle({ k: 'scan', v: 1 })
+    $('scan').replaceChildren('A saved map. ', el('a', { href: 'https://github.com/LLRHook/citybase' }, 'Make one of your own projects'))
     setTimeout(() => replay(saved.replay), 1500)
   } else { const s = new EventSource('api/stream'); s.onmessage = (e) => handle(JSON.parse(e.data)); s.onerror = () => { $('scan').textContent = 'citybase stopped. Start it again and this page will catch up.' } }
 }
 addEventListener('resize', () => { scene.resize(); bars() })
-let then = performance.now()
-function frame(now) { const dt = Math.min(0.05, (now - then) / 1000); then = now; if (playing) advance(dt); scene.draw(dt); requestAnimationFrame(frame) }
+// Smooth while you are steering, calmer while you watch, calmer still beside another window.
+let then = performance.now(), touched = 0
+for (const k of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(k, () => { touched = performance.now() }, { passive: true, capture: true })
+function frame(now) {
+  requestAnimationFrame(frame)
+  const rate = held.size || scene.goal || now - touched < 400 ? 60 : document.hasFocus() || playing ? 30 : 15
+  if (now - then < 1000 / rate - 4) return
+  const dt = Math.min(0.1, (now - then) / 1000); then = now
+  if (playing) advance(dt)
+  scene.draw(dt)
+}
 setInterval(() => { station(); paint() }, 5000)
 start().then(() => requestAnimationFrame(frame))
 Object.assign(window, { citybase: { scene, towns, agents, choose, select, play, handle } })
