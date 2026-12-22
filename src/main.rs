@@ -13,6 +13,7 @@ mod world;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Arc;
+use std::sync::mpsc::channel;
 use std::{env, thread};
 use world::{Hub, Options, World};
 
@@ -35,7 +36,20 @@ const HELP: &str = "citybase: watch your projects grow into towns
 It only reads: git history, and the logs Claude Code and Codex keep on this machine.
 Nothing leaves your computer.";
 
+/// A windowed program on Windows starts without a console. Borrow the one it was started from,
+/// so `citybase --help` and `citybase export` can answer.
+#[cfg(all(windows, not(debug_assertions), feature = "window"))]
+fn borrow_console() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn AttachConsole(process: u32) -> i32;
+    }
+    unsafe { AttachConsole(u32::MAX) };
+}
+
 fn main() -> ExitCode {
+    #[cfg(all(windows, not(debug_assertions), feature = "window"))]
+    borrow_console();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -85,13 +99,14 @@ fn run() -> Result<(), String> {
     let port = http::serve(hub.clone(), port).map_err(|e| e.to_string())?;
     let url = format!("http://127.0.0.1:{port}/");
     println!("citybase is at {url}");
+    let (drop_off, dropped) = channel();
     let work = move || {
         let mut w = World::new(Options { dirs, only, remember: true }, logs::sources(), hub);
         w.start(|_| {});
         if w.is_empty() {
             println!("No projects found yet. Try: citybase ~/path/to/projects");
         }
-        w.run()
+        w.run(dropped)
     };
     if !open {
         work();
@@ -100,9 +115,9 @@ fn run() -> Result<(), String> {
     #[cfg(feature = "window")]
     if !browser {
         thread::spawn(work);
-        return window::show(&url);
+        return window::show(&url, drop_off);
     }
-    let _ = browser;
+    let _ = (browser, drop_off);
     show_in_browser(&url);
     thread::spawn(work).join().map_err(|_| "stopped unexpectedly".into())
 }

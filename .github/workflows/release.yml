@@ -1,0 +1,68 @@
+name: Release
+
+# Push a tag such as v4.2.0 to build the downloads and publish them. Run by hand to only build them.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin && rustup default stable
+      - run: cargo test --locked
+      - run: scripts/package-mac.sh dist aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: { name: mac, path: dist/citybase-mac.zip, if-no-files-found: error }
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # No separate Visual C++ download needed.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      # The windowed program has to start, answer in a terminal, and serve its page.
+      - shell: bash
+        run: |
+          set -eu
+          export CITYBASE_HOME="$RUNNER_TEMP/home"
+          target/release/citybase.exe --version | grep "citybase "
+          target/release/citybase.exe --port 4777 . &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:4777/ | grep -q citybase && ok=1 && break; sleep 1; done
+          test "${ok:-}" = 1
+          sleep 5; kill -0 $!
+          taskkill //F //IM citybase.exe
+      - shell: pwsh
+        run: |
+          New-Item dist -ItemType Directory | Out-Null
+          Copy-Item target/release/citybase.exe dist/Citybase.exe
+          Compress-Archive dist/Citybase.exe dist/citybase-windows.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: { name: windows, path: dist/citybase-windows.zip, if-no-files-found: error }
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { path: files, merge-multiple: true }
+      - run: cd files && sha256sum *.zip | tee SHA256SUMS.txt
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" files/* --title "Citybase ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md

@@ -17,7 +17,8 @@ ul, ol { list-style: none; padding: 0 }
 #side header { display: flex; justify-content: space-between; align-items: center; padding: 12px 8px 12px 14px }
 #fold { color: var(--dim) } #fold:hover { color: var(--ink) }
 #lists { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-bottom: 8px }
-#side.shut #lists, #side.shut #scan { display: none } #side.shut { width: auto }
+#drop { padding: 0 14px 12px; color: var(--dim) }
+#side.shut :is(#lists, #scan, #drop) { display: none } #side.shut { width: auto }
 #side h2 { padding: 14px 14px 4px }
 #scan { padding: 0 14px 12px; color: var(--dim) } #scan:empty { display: none } #scan a { color: var(--gold) }
 

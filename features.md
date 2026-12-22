@@ -5,7 +5,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ## Open
 
 ### [FEAT-003] Production packaging and distribution
-- [ ] **Priority:** low
+- [x] **Priority:** low
 - **Area:** build
 - **File(s):** `package.json` (build config + scripts), CI release workflow (new)
 - **Req:** CB-FR-012, CB-CON-005
@@ -26,4 +26,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** smoke-launch each packaged artifact per OS.
 - **Out of scope:** (now) everything — this is a tracked deferral, not ready work.
 - **Bump:** minor
-- **Status:** open
+- **Status:** shipped-pending-migration
+- **Implementation:** Mac app and Windows program built, tested and published by a tag-triggered release workflow. Unsigned; signing needs certificates.
+- **Docs:** README.md, CONTRIBUTING.md, docs/release-notes.md

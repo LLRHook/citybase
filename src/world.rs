@@ -98,6 +98,8 @@ pub struct Options {
 }
 pub struct World {
     opt: Options,
+    /// Folders added by dropping them on the window. Remembered between runs.
+    added: Vec<PathBuf>,
     hub: Arc<Hub>,
     repos: BTreeMap<String, Repo>,
     /// Folder to town. A folder that is not a town is remembered as such.
@@ -109,7 +111,8 @@ pub struct World {
 impl World {
     pub fn new(opt: Options, from: Vec<(&'static str, PathBuf)>, hub: Arc<Hub>) -> Self {
         let (book, pins) = if opt.remember { (load::<Book>("agents.json"), load("towns.json")) } else { Default::default() };
-        Self { opt, hub, repos: BTreeMap::new(), by_dir: HashMap::new(), pins, watch: Watcher::new(from, book), focus: None }
+        let added = if opt.remember && !opt.only { load("folders.json") } else { vec![] };
+        Self { opt, added, hub, repos: BTreeMap::new(), by_dir: HashMap::new(), pins, watch: Watcher::new(from, book), focus: None }
     }
     pub fn towns(&self) -> Vec<Value> {
         self.repos.iter().map(|(k, r)| r.show(k)).collect()
@@ -207,7 +210,7 @@ impl World {
 
     fn asked(&self) -> Vec<PathBuf> {
         let mut asked: Vec<PathBuf> = vec![];
-        for r in self.opt.dirs.iter().flat_map(|d| repos_under(d)) {
+        for r in self.opt.dirs.iter().chain(&self.added).flat_map(|d| repos_under(d)) {
             if !asked.contains(&r) {
                 asked.push(r);
             }
@@ -219,8 +222,9 @@ impl World {
     pub fn start(&mut self, mut on_act: impl FnMut(&[Act])) {
         let asked = self.asked();
         self.add(asked.clone());
-        if let [one] = &asked[..] {
-            self.focus = self.by_dir[one].clone();
+        let named: HashSet<PathBuf> = self.opt.dirs.iter().flat_map(|d| repos_under(d)).collect();
+        if named.len() == 1 {
+            self.focus = named.iter().next().and_then(|d| self.by_dir[d].clone());
         }
         self.hub.send(json!({"k": "hello", "focus": self.focus}), |s, m| s.hello = Some(m.clone()));
         let logs = self.watch.all();
@@ -300,10 +304,33 @@ impl World {
             self.tell_repo(key, |r, key| json!({"k": "dirty", "repo": key, "dirty": r.dirty}));
         }
     }
-    pub fn run(mut self) -> ! {
+    /// Somebody dropped a folder on the window.
+    fn welcome(&mut self, dir: PathBuf) {
+        let found = repos_under(&dir);
+        self.by_dir.retain(|_, v| v.is_some());
+        self.add(found.clone());
+        let towns: Vec<&String> = found.iter().filter_map(|d| self.by_dir.get(d)?.as_ref()).collect();
+        let Some(first) = towns.first() else {
+            return self.hub.send(json!({"k": "note", "text": "No project with git history in that folder."}), |_, _| {});
+        };
+        self.hub.send(json!({"k": "look", "repo": if towns.len() == 1 { Some(first) } else { None }}), |_, _| {});
+        if !self.added.contains(&dir) && !self.opt.dirs.contains(&dir) {
+            self.added.push(dir);
+            if self.opt.remember
+                && let Err(e) = save("folders.json", &self.added)
+            {
+                eprintln!("could not remember that folder: {e}");
+            }
+        }
+        self.tell_agents();
+    }
+    pub fn run(mut self, dropped: Receiver<PathBuf>) -> ! {
         let (mut turn, mut changed, mut saved, mut looked) = (0u32, false, Instant::now(), Instant::now());
         loop {
             thread::sleep(Duration::from_millis(700));
+            while let Ok(dir) = dropped.try_recv() {
+                self.welcome(dir);
+            }
             changed |= self.poll();
             if looked.elapsed() > Duration::from_secs(5) {
                 (looked, turn) = (Instant::now(), turn + 1);
@@ -364,6 +391,21 @@ mod tests {
         r.commit("three");
         w.check(&key);
         assert!(news.try_recv().unwrap().contains("three"));
+    }
+    #[test]
+    fn a_dropped_folder_becomes_a_town() {
+        let (r, hub) = (Fixture::new(), Arc::new(Hub::default()));
+        r.put("a.js", 1);
+        r.commit("one");
+        let mut w = World::new(Options::default(), vec![], hub.clone());
+        let (_, news) = hub.join();
+        let heard = || news.try_iter().map(|m| serde_json::from_str::<Value>(&m).unwrap()["k"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        w.welcome(crate::git::tests::temp());
+        assert_eq!((w.repos.len(), w.added.len(), heard()), (0, 0, vec!["note".into()]));
+        w.welcome(r.0.clone());
+        w.welcome(r.0.clone());
+        assert_eq!((w.repos.len(), w.added.len()), (1, 1));
+        assert_eq!(heard(), ["repo", "look", "agents", "look", "agents"]);
     }
     #[test]
     fn a_viewer_who_stops_reading_is_let_go() {
