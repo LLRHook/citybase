@@ -147,8 +147,7 @@ export function building(kind, level, district, seed) {
   const v = new Vox(S + 2, S + 2, 90)
   const roof = ROOFS[district % ROOFS.length]
   if (level > 0) (models[kind] || models.code)(v, level, roof, rng(seed))
-  v.tall = v.top()
-  memo.set(key, v)
+  memo.set(key, v.done())
   return v
 }
 
@@ -159,7 +158,7 @@ export function ruin(seed) {
   const v = new Vox(S + 2, S + 2, 12), r = rng(seed), B = (x, y, z) => (hash2(x, y, z) > 0.62 ? '#7d9a5a' : brick(['#9a948f', '#8a8583', '#a8a29a'])(x, y, z))
   for (let i = 0; i < 12; i++) { v.box(3 + i, 3, 0, 1, 1, Math.floor(1 + r() * 5), B); v.box(3, 3 + i, 0, 1, 1, Math.floor(1 + r() * 5), B); if (r() > 0.45) v.box(3 + i, 13, 0, 1, 1, Math.floor(1 + r() * 2), B); if (r() > 0.5) v.box(13, 3 + i, 0, 1, 1, Math.floor(1 + r() * 2), B) }
   for (let i = 0; i < 9; i++) v.set(4 + Math.floor(r() * 9), 4 + Math.floor(r() * 9), 0, r() > 0.5 ? '#8fb45a' : '#9a948f')
-  v.tall = v.top(); memo.set(key, v); return v
+  memo.set(key, v.done()); return v
 }
 
 /** Poles and planks around a building with uncommitted changes. */
@@ -169,7 +168,7 @@ export function scaffold(height) {
   const v = new Vox(S + 3, S + 3, h + 3), c = '#d9a75c', k = '#b98645'
   for (let i = 1; i <= S; i += 7) { v.box(i, S + 1, 0, 1, 1, h + 1, c); v.box(S + 1, i, 0, 1, 1, h + 1, c) }
   for (let z = 5; z < h; z += 9) { v.box(1, S + 1, z, S + 1, 1, 1, k); v.box(S + 1, 1, z, 1, S + 1, 1, k); v.box(3 + (z % 5), S, z + 1, 2, 1, 1, '#8a5a3b') }
-  v.tall = h + 1; memo.set(key, v); return v
+  memo.set(key, v.done()); return v
 }
 
 export function tree(kind, seed) {
@@ -180,7 +179,7 @@ export function tree(kind, seed) {
   else if (kind === 'rock') { drum(v, 4, 4, 2, 0, 1, '#958b89'); drum(v, 4, 4, 1, 1, 1, '#a9a09a') }
   else if (kind === 'bush') { drum(v, 4, 4, 1, 0, 2, (x, y, z) => (hash2(x, y, z) > 0.75 ? '#e2708a' : '#6d9a4e')) }
   else { const P = { oak: ['#7fae52', '#6d9a4a', '#97c063'], plum: ['#e58fa4', '#d67a94', '#f3adba'], gold: ['#e0a640', '#cc9034', '#f0bd59'] }[kind], h = 3 + Math.floor(r() * 3), q = 3 + (r() > 0.6 ? 1 : 0); v.box(4, 4, 0, 1, 1, h + 1, '#6b4430'); for (let z = -q; z <= q; z++) for (let y = -q; y <= q; y++) for (let x = -q; x <= q; x++) if (x * x + y * y + z * z * 1.4 <= q * q + hash2(x + 9, y + 9, z) * 2) v.set(4 + x, 4 + y, h + q + z, P[hash2(x, y, z) > 0.8 ? 2 : hash2(y, x, z) > 0.7 ? 1 : 0]) }
-  v.tall = v.top(); memo.set(key, v); return v
+  memo.set(key, v.done()); return v
 }
 
 export function boat(c = '#f6ecd6') {
@@ -189,5 +188,5 @@ export function boat(c = '#f6ecd6') {
   const v = new Vox(12, 7, 16)
   v.box(1, 2, 0, 9, 3, 1, WOOD[1]); v.box(0, 1, 1, 12, 5, 1, WOOD[0]); v.box(1, 2, 1, 10, 3, 1, '#b98a5c'); v.box(5, 3, 2, 1, 1, 12, '#6b4430')
   for (let k = 0; k < 8; k++) v.box(6, 3, 4 + k, Math.max(1, 5 - Math.floor(k * 0.6)), 1, 1, k % 4 === 3 ? '#e07b54' : c)
-  v.box(3, 3, 5, 2, 1, 6, c); v.tall = 14; memo.set(key, v); return v
+  v.box(3, 3, 5, 2, 1, 6, c); memo.set(key, v.done()); return v
 }

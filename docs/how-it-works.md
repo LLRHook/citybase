@@ -2,23 +2,25 @@
 
 ```text
 git history ──┐
-              ├─ server/ (Node, reads only) ── one event stream ── web/ (canvas, no libraries)
+              ├─ src/ (Rust, reads only) ── one event stream ── web/ (canvas, no libraries)
 agent logs ───┘
 ```
 
-No dependencies, no build step. Edit a file in `web/` and reload.
+The page is built into the program, and shown by the web view your system already has. There is no Electron, no Node and no bundled browser.
 
 | File | Job |
 |---|---|
-| `server/git.js` | Turns `git log` into buildings and commits. Finds which repo a path belongs to; worktrees count as their main repo. |
-| `server/logs.js` | Follows Claude Code and Codex logs. Turns each line into who, what kind of work, and where. |
-| `server/world.js` | Joins the two, notices new commits, remembers finished work. |
-| `server/http.js` | Serves the page and the stream to this machine only. |
-| `web/plan.js` | Town rules: which folders become buildings, their kind, their square, levels and experience. |
-| `web/sim.js` | A town at any moment in its history, quest state, and which agent sits in which guild seat. |
+| `src/plan.rs` | Town rules: which folders become buildings, their kind and their square. |
+| `src/git.rs` | Turns `git log` into buildings and commits. |
+| `src/paths.rs` | Which repo a path belongs to. Worktrees count as their main repo. |
+| `src/logs.rs` | Follows Claude Code and Codex logs. Turns each line into who, what kind of work, and where. |
+| `src/world.rs` | Joins the two, notices new commits, remembers finished work. |
+| `src/http.rs`, `src/window.rs`, `src/export.rs` | Serves the page to this machine only, shows it in a window, saves it as a file. |
+| `web/plan.js`, `web/sim.js` | Levels and experience, a town at any moment in its history, quest state, guild seats. |
 | `web/voxel.js`, `buildings.js`, `terrain.js`, `people.js` | The art. All of it is drawn by code. |
-| `web/scene.js` | Camera, light, movement, drawing. |
-| `web/app.js` | Panels, input, time travel. |
+| `web/scene.js`, `web/app.js` | Camera, light, movement; panels, input, time travel. |
+
+While developing, `cargo run` reads `web/` from disk, so a reload shows your edit.
 
 ## Rules worth knowing
 
@@ -36,6 +38,13 @@ Before the first agent log we have, agents are credited from `Co-Authored-By` li
 
 **Test results.** Taken from the runner's own count, or a failing exit status. If the output shows neither, it counts as running something and nothing is claimed.
 
+## Staying light
+
+- Logs are read once and then followed. Most lines are skipped before they are parsed.
+- Only islands you can see are kept in memory. On the whole map, each one is a small picture.
+- Up close the page draws at pixel-art size and the browser enlarges it.
+- It draws 60 times a second while you steer, 30 while you watch, 15 when another window has focus, and not at all when hidden.
+
 ## Adding another agent
 
-Add its folder to `sources()` and a method to `Reader` in `server/logs.js`. A reader calls `act(time, kind, place)` with one of `scout`, `build`, `run`, `web`, `pass`, `fail` or `commit`. Give its family a look in `web/classes.js`.
+Add its folder to `sources()` and a method to `Reader` in `src/logs.rs`. A reader calls `act(time, kind, place)` with one of `scout`, `build`, `run`, `web`, `pass`, `fail` or `commit`. Give its family a look in `web/classes.js`.

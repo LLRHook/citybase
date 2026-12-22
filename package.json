@@ -1,15 +1,8 @@
 {
-  "name": "citybase",
-  "version": "4.0.0",
-  "description": "Watch your projects grow into towns, and your coding agents walk around in them.",
+  "name": "citybase-web",
+  "description": "Only used to test the page. The app is built with cargo.",
   "private": true,
   "type": "module",
-  "bin": { "citybase": "bin/citybase.js" },
-  "files": ["bin", "server", "web"],
   "engines": { "node": ">=22" },
-  "scripts": {
-    "start": "node bin/citybase.js",
-    "test": "node --test"
-  },
-  "repository": "github:LLRHook/citybase"
+  "scripts": { "test": "node --test" }
 }

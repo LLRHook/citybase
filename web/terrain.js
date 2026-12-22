@@ -1,5 +1,5 @@
 // The island under a town. The coast follows the buildings, so land appears as folders do.
-import { canvas, hash2, noise, rgb } from './voxel.js'
+import { canvas, hash2, noise, rgb, scratch, sheet, tint } from './voxel.js'
 
 export const PITCH = 26, GROUND = 3
 const pack = ([r, g, b], a = 255) => (a << 24 | b << 16 | g << 8 | r) >>> 0
@@ -16,7 +16,7 @@ export function island(plots, seed) {
   for (const [x, y] of plots) { x0 = Math.min(x0, x * PITCH); x1 = Math.max(x1, x * PITCH); y0 = Math.min(y0, y * PITCH); y1 = Math.max(y1, y * PITCH) }
   const M = 30
   x0 -= M; y0 -= M; x1 += M; y1 += M
-  const w = x1 - x0 + 1, d = y1 - y0 + 1, hs = new Int8Array(w * d), away = new Float32Array(w * d)
+  const w = x1 - x0 + 1, d = y1 - y0 + 1, hs = scratch('height', Int8Array, w * d), away = scratch('away', Float32Array, w * d)
   const has = new Set(plots.map(([x, y]) => x + ',' + y))
   for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
     const x = i + x0, y = j + y0
@@ -44,7 +44,7 @@ export function island(plots, seed) {
   }
 
   const W = (w + d) * 2 + 4, H = w + d + 40, ox = d * 2 + 2, oy = 24
-  const px = new Uint32Array(W * H), mask = new Uint8Array(W * H)
+  const px = scratch('px', Uint32Array, W * H), mask = scratch('mask', Uint8Array, W * H)
   for (let s = 0; s < w + d - 1; s++) for (let i = Math.max(0, s - d + 1); i <= Math.min(w - 1, s); i++) {
     const j = s - i, h = hs[j * w + i]
     if (!h) continue
@@ -64,13 +64,14 @@ export function island(plots, seed) {
     for (let z = h - 1; z >= hr; z--) for (let q = 0; q < 2; q++) { const Q = Y + 1 + (h - 1 - z) * 2 + q; const c = face(z, hr, false); px[Q * W + X + 2] = px[Q * W + X + 3] = c; mask[Q * W + X + 2] = mask[Q * W + X + 3] = 1 }
   }
   // Distance from land, in screen pixels, for shallows and foam. Rows count double: the sea is seen at an angle.
-  const D = new Float32Array(W * H).fill(99)
+  const D = scratch('coast', Float32Array, W * H, 99)
   for (let p = 0; p < D.length; p++) if (mask[p]) D[p] = 0
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = y * W + x; if (x) D[p] = Math.min(D[p], D[p - 1] + 1); if (y) D[p] = Math.min(D[p], D[p - W] + 2) }
   for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const p = y * W + x; if (x < W - 1) D[p] = Math.min(D[p], D[p + 1] + 1); if (y < H - 1) D[p] = Math.min(D[p], D[p + W] + 2) }
-  const sheet = (data) => { const c = canvas(W, H); c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), W, H), 0, 0); return c }
-  const sea = [0, 1, 2, 3].map((f) => {
-    const o = new Uint32Array(W * H)
+  // Two pictures of the whole island, one per foam frame.
+  const frames = [0, 2].map((f) => {
+    const o = scratch('foam', Uint32Array, W * H)
+    o.set(px)
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const p = y * W + x, v = D[p]
       if (!v || v > 30) continue
@@ -81,7 +82,7 @@ export function island(plots, seed) {
       else if (a < 13) o[p] = C.shallow
       else if (a < 19 || (a < 23 && (x + y) % 2 === 0)) o[p] = C.shallow2
     }
-    return sheet(o)
+    return sheet(o, W, H).img
   })
   const trees = []
   const kinds = seed % 3 === 0 ? ['pine', 'pine', 'oak', 'gold'] : seed % 3 === 1 ? ['oak', 'oak', 'plum', 'pine'] : ['oak', 'gold', 'plum', 'pine']
@@ -92,7 +93,7 @@ export function island(plots, seed) {
     if (r > 0.25 + grove * 0.55) continue
     trees.push({ x: jx, y: jy, z: h, kind: r < 0.03 ? 'rock' : r < 0.09 ? 'bush' : kinds[Math.floor(hash2(jx, jy, 33) * 4)], s: Math.floor(hash2(jx, jy, 34) * 3) })
   }
-  return { land: sheet(px), sea, ox: ox + (y0 - x0) * 2, oy: oy - x0 - y0, W, H, x0, y0, x1, y1, at, trees }
+  return { frames, ox: ox + (y0 - x0) * 2, oy: oy - x0 - y0, W, H, trees }
 }
 
 /** Open water: a tile of small glints, four frames. */
@@ -100,13 +101,13 @@ export function water() {
   const W = 128, H = 64
   return [0, 1, 2, 3].map((f) => {
     const c = canvas(W, H), g = c.getContext('2d')
-    g.fillStyle = '#2f8a9b'; g.fillRect(0, 0, W, H)
+    g.fillStyle = tint('#2f8a9b'); g.fillRect(0, 0, W, H)
     for (let i = 0; i < 26; i++) {
       const x = Math.floor(hash2(i, 1, 40) * W), y = Math.floor(hash2(i, 2, 40) * H), n = 3 + Math.floor(hash2(i, 3, 40) * 6), on = (f + i) % 4
-      g.fillStyle = on === 0 ? '#6cc3c2' : on === 3 ? '#37949f' : '#3f9fa8'
+      g.fillStyle = tint(on === 0 ? '#6cc3c2' : on === 3 ? '#37949f' : '#3f9fa8')
       const len = on === 0 ? n : n - 2
       for (let k = 0; k < len; k++) g.fillRect((x + k + (on === 2 ? 1 : 0)) % W, (y + (k > len / 2 ? 1 : 0)) % H, 1, 1)
-      g.fillStyle = '#2a7f93'; g.fillRect((x + 2) % W, (y + 2) % H, Math.max(1, len - 1), 1)
+      g.fillStyle = tint('#2a7f93'); g.fillRect((x + 2) % W, (y + 2) % H, Math.max(1, len - 1), 1)
     }
     return c
   })

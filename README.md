@@ -6,17 +6,20 @@ Your projects, as pixel towns. Your coding agents, as the people building them.
 
 That is a real repo, first commit to today. Every building is a folder, every block is code somebody wrote.
 
+**[Walk around in two of my projects](https://llrhook.github.io/citybase/)**, right in the browser.
+
 ## Run it
 
-You need Node 22 or newer and git. There is nothing else to install.
+It is one small Rust program, about 1.5 MB, that opens its own window. You need git and [Rust](https://rustup.rs) to build it.
 
 ```sh
-git clone https://github.com/LLRHook/citybase
-cd citybase
-node bin/citybase.js ~/path/to/your/project
+cargo install --git https://github.com/LLRHook/citybase
+citybase ~/path/to/your/project
 ```
 
-It opens in your browser. Without a path it shows the current project, plus every project your agents have worked on. Leave it open next to whatever you code in and it keeps up on its own.
+Without a path it shows the current project, plus every project your agents have worked on. Leave it open next to whatever you code in and it keeps up on its own.
+
+On Linux, install `libwebkit2gtk-4.1-dev` first. To skip the window and use your browser on any system, add `--no-default-features` to the install, or `--browser` when you run it.
 
 ## What you are looking at
 
@@ -51,10 +54,10 @@ What it remembers lives in `~/.citybase`. Delete that folder to start over.
 ## Share a town
 
 ```sh
-node bin/citybase.js export ./my-town ~/path/to/project
+citybase export ./my-town ~/path/to/project
 ```
 
-This saves a web page you can host anywhere. It contains file names, commit subjects and author names from that repo, so only share repos you would share anyway. Add `--replay 48` to include how agents moved around in the last 48 hours.
+This saves a web page you can host anywhere. It contains file names, commit subjects and author names from that repo, so only share repos you would share anyway. Add `--replay 48` to include how agents moved around in the last 48 hours: which model, which folder and when, without prompts or titles.
 
 ## More
 
