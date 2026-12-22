@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes Citybase.app and zips it: scripts/package-mac.sh <out folder> [target...]
-# With no targets it builds for this Mac only. Set SIGN_AS to sign with a certificate.
+# With no targets it builds for this Mac only. sign-mac.sh signs it for release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$1; shift
@@ -32,7 +32,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 plutil -lint -s "$app/Contents/Info.plist"
-codesign --force --options runtime --sign "${SIGN_AS:--}" "$app"
+codesign --force --options runtime --sign - "$app"
 codesign --verify --strict "$app"
 ditto -c -k --keepParent "$app" "$out/citybase-mac.zip"
 lipo -info "$app/Contents/MacOS/citybase"

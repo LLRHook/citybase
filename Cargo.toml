@@ -1,6 +1,6 @@
 [package]
 name = "citybase"
-version = "4.2.0"
+version = "4.2.1"
 edition = "2024"
 rust-version = "1.92"
 description = "Watch your projects grow into towns, and your coding agents walk around in them."
