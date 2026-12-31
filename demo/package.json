@@ -1,0 +1,13 @@
+{
+  "name": "citybase-pages",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test verify.mjs"
+  },
+  "devDependencies": {
+    "linkylib": "https://github.com/LLRHook/linkylib/releases/download/v0.2.0-rc.0/linkylib-0.2.0-rc.0.tgz"
+  }
+}
